@@ -1,0 +1,5 @@
+name: fenstertitel
+version: 0.1.0
+description: "Fenstertitel der Desktop-App = Titel der offenen Sitzung, damit Zeiterfassungen wie Timing zuordnen können."
+author: Mitarbyte
+kind: standalone

@@ -6,6 +6,7 @@ Jedes Plugin liegt in einem eigenen Ordner.
 | Plugin | Wozu |
 |---|---|
 | [`zwischenablage`](zwischenablage/) | Strg+C/Strg+V zwischen deinem Rechner und dem Bot Screen, in beide Richtungen |
+| [`fenstertitel`](fenstertitel/) | Fenstertitel der Desktop-App = Sitzungstitel, damit Zeiterfassungen wie Timing zuordnen können |
 
 ## Installieren
 
