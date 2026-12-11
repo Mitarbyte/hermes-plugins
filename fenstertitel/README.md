@@ -22,7 +22,7 @@ eine andere Sitzung.
 |---|---|---|
 | `desktop/plugin.js` | Desktop-App auf deinem Rechner | Fenstertitel setzen |
 
-Nur der Desktop-Teil. Auf dem Rechner, auf dem Hermes läuft, ist nichts nötig. Im Installationsdialog nur **Desktop** anhaken.
+Nur der Desktop-Teil, kein Agent-Plugin: Auf dem Rechner, auf dem Hermes läuft, wird nichts installiert. `plugin.yaml` trägt nur die Metadaten. Im Installationsdialog auf **Install** klicken.
 
 ## Installieren
 
