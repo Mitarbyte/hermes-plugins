@@ -7,6 +7,7 @@ Jedes Plugin liegt in einem eigenen Ordner.
 |---|---|
 | [`zwischenablage`](zwischenablage/) | Strg+C/Strg+V zwischen deinem Rechner und dem Bot Screen, in beide Richtungen |
 | [`fenstertitel`](fenstertitel/) | Fenstertitel der Desktop-App = Sitzungstitel, damit Zeiterfassungen wie Timing zuordnen können |
+| [`ki-os`](ki-os/) | KI-OS-Oberfläche in der Desktop-App: Mein KI-OS, KI-OS-Leiste, Farben und Logo der verbundenen KI-OS-VM |
 
 ## Installieren
 
