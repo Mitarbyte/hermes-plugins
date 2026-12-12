@@ -52,8 +52,6 @@ const MARKE_EINGEBETTET = /*@MARKE@*/null
 const MARKE_NEUTRAL = { name: '', produktname: 'KI-OS', hell: {}, dunkel: {}, schrift: null, theme: 'ki-os', css: '' }
 const MARKE = MARKE_EINGEBETTET || MARKE_NEUTRAL
 const THEME_NAME = MARKE.theme
-const STANDARD_SKALA = 110 // Prozent, Einstellungen → Darstellung → Interface scale
-const STANDARD_SKALA_AB_BREITE = 1600 // CSS-Pixel Fensterbreite
 
 function themeAus(m) {
   return {
@@ -938,20 +936,7 @@ export default {
       ctx.onDispose(ab)
     }
 
-    // Interface-Skalierung 110 % als Standard: einmal je Gerät, nur wenn noch 100 % (nichts selbst gewählt)
-    // und das Fenster breit genug ist (Laptop/Handy bleiben bei 100 %). Nutzt die interne Zoom-Brücke
-    // `window.hermesDesktop.zoom` (Desktop-App: preload.ts, Webapp: lib/browser-zoom.ts) — nicht Teil des
-    // Plugin-SDK; fehlt sie oder ändert sich ihre Form, passiert einfach nichts.
-    if (!ctx.storage.get('skalaGeprueft', false)) {
-      ctx.setTimeout(() => {
-        const zoom = typeof window !== 'undefined' && window.hermesDesktop && window.hermesDesktop.zoom
-        if (!zoom || typeof zoom.get !== 'function' || typeof zoom.setPercent !== 'function') return
-        Promise.resolve(zoom.get()).then(z => {
-          ctx.storage.set('skalaGeprueft', true)
-          if (z && z.percent === 100 && window.innerWidth >= STANDARD_SKALA_AB_BREITE) zoom.setPercent(STANDARD_SKALA)
-        }).catch(() => {})
-      }, 1200)
-    }
+    // Interface-Skalierung: das Plugin setzt nichts, Standard bleibt 100 % (die Einstellung des Nutzers gilt).
 
     // Theme einmalig vorwählen; danach entscheidet der Nutzer.
     if (!ctx.storage.get('themeApplied', false)) {
