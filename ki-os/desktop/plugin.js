@@ -49,9 +49,11 @@ function h(type, props, ...children) {
 // Eingebettet (Webapp, render-oberflaeche.py) oder null: dann ist das Plugin aus Mitarbyte/hermes-plugins in
 // der Desktop-App installiert und holt die Marke der verbundenen VM über /marke (markeLaden).
 const MARKE_EINGEBETTET = /*@MARKE@*/null
-const MARKE_NEUTRAL = { name: '', produktname: 'KI-OS', hell: {}, dunkel: {}, schrift: null, theme: 'ki-os', css: '' }
+const MARKE_NEUTRAL = { name: '', produktname: 'KI-OS', hell: {}, dunkel: {}, schrift: null, theme: 'ki-os-marke', css: '' }
 const MARKE = MARKE_EINGEBETTET || MARKE_NEUTRAL
 const THEME_NAME = MARKE.theme
+// Neuer Schlüssel (12.12.): wer das alte Theme/den alten Skin „ki-os“ hatte, wechselt einmal auf „ki-os-marke“.
+const THEME_GEWAEHLT = 'themeGewaehlt-ki-os-marke'
 
 function themeAus(m) {
   return {
@@ -86,7 +88,7 @@ async function markeLaden(ctx) {
   if (themeWeg) themeWeg()
   themeWeg = ctx.register({ id: 'theme', area: THEMES_AREA, data: themeAus(m) })
   // Erstes Mal: Theme vorwählen, sobald es eingetragen ist (der Timer in register() kommt sonst zu früh).
-  if (!ctx.storage.get('themeApplied', false) && requestTheme(THEME_NAME)) ctx.storage.set('themeApplied', true)
+  if (!ctx.storage.get(THEME_GEWAEHLT, false) && requestTheme(THEME_NAME)) ctx.storage.set(THEME_GEWAEHLT, true)
 }
 
 // --- Erklärtexte -----------------------------------------------------------------------------
@@ -939,8 +941,8 @@ export default {
     // Interface-Skalierung: das Plugin setzt nichts, Standard bleibt 100 % (die Einstellung des Nutzers gilt).
 
     // Theme einmalig vorwählen; danach entscheidet der Nutzer.
-    if (!ctx.storage.get('themeApplied', false)) {
-      ctx.setTimeout(() => { if (requestTheme(THEME_NAME)) ctx.storage.set('themeApplied', true) }, 800)
+    if (!ctx.storage.get(THEME_GEWAEHLT, false)) {
+      ctx.setTimeout(() => { if (requestTheme(THEME_NAME)) ctx.storage.set(THEME_GEWAEHLT, true) }, 800)
     }
   }
 }
