@@ -25,3 +25,6 @@ Auf dem Rechner, auf dem Hermes läuft:
 hermes plugins install Mitarbyte/hermes-plugins/<plugin>
 hermes plugins enable <plugin>
 ```
+
+Das gilt nur für ein Profil. Ob ein Plugin in allen Profilen laufen muss und wie man es benutzt, steht in
+der README des Plugins.
