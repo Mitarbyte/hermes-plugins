@@ -867,7 +867,9 @@ export default {
       { id: 'nav-prefs', area: SIDEBAR_NAV_PREFS_AREA, data: { order: ['ki-os:nav'], hide: ['artifacts'] } }, // „Bibliothek“ aus: Artefakte zeigt „Mein KI-OS“
       // Als Reiter neben „Files“ (dock center), statt als eigene Spalte — spart auf schmalen Bildschirmen Platz.
       // Neue id, damit gespeicherte Layouts die alte Spalte nicht wiederherstellen.
-      { id: 'leiste-tab', area: 'panes', title: 'KI-OS', data: { placement: 'right', dock: { pane: 'files', pos: 'center' }, width: '300px', collapsible: true }, render: () => h(Leiste, {}) },
+      // hideOnly (wie Sessions/Bots): kein „Close“ am Reiter, nur Aus-/Einblenden im Zonen-Menü und ⌘K.
+      // Ohne das schaltete „Close“ das ganze Plugin ab (Hermes: einziger Pane eines Plugins → Plugin aus).
+      { id: 'leiste-tab', area: 'panes', title: 'KI-OS', data: { placement: 'right', dock: { pane: 'files', pos: 'center' }, width: '300px', collapsible: true, hideOnly: true }, render: () => h(Leiste, {}) },
       { id: 'abschluss', area: COMPOSER_AREAS.top, render: () => h(SessionAbschluss, {}) },
       { id: 'empty', area: CHAT_EMPTY_AREA, data: { render: () => h(LeererChat, {}) } },
       { id: 'starter', area: COMPOSER_AREAS.underside, render: () => h(NeuerChatEinstieg, {}) },
