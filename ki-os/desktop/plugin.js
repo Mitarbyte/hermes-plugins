@@ -940,6 +940,19 @@ export default {
 
     // Interface-Skalierung: das Plugin setzt nichts, Standard bleibt 100 % (die Einstellung des Nutzers gilt).
 
+    // Alte Server-Skins aus unserer Entwicklung (ki-os bis 12.12., kios-mitarbyte davor): Hermes hält
+    // sie dauerhaft im Theme-Cache (themes/backend-sync.ts) und listet sie als „Hermes skin“ neben
+    // unserem Theme. Wegräumen; meldet eine VM sie noch (älteres Template), kommen sie bis zu deren
+    // Update wieder — harmlos.
+    try {
+      const SKIN_CACHE = 'hermes-desktop-backend-themes-v1'
+      const c = JSON.parse(window.localStorage.getItem(SKIN_CACHE) || '{}')
+      if (c && typeof c === 'object' && ('ki-os' in c || 'kios-mitarbyte' in c)) {
+        delete c['ki-os']; delete c['kios-mitarbyte']
+        window.localStorage.setItem(SKIN_CACHE, JSON.stringify(c))
+      }
+    } catch (e) { /* kein Speicher: nichts zu tun */ }
+
     // Theme einmalig vorwählen; danach entscheidet der Nutzer.
     if (!ctx.storage.get(THEME_GEWAEHLT, false)) {
       ctx.setTimeout(() => { if (requestTheme(THEME_NAME)) ctx.storage.set(THEME_GEWAEHLT, true) }, 800)
