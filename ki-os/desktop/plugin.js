@@ -109,7 +109,8 @@ const AP_ORDNER = [
 ]
 const EBENEN = [
   ['alle', 'Alle', ''],
-  ['lokal', 'Meine', 'Skills, die nur dein persönlicher Agent kennt, oft von ihm selbst gelernt.'],
+  ['lokal', 'Meine', 'Skills, die nur dein persönlicher Agent kennt und die du selbst angelegt oder in Auftrag gegeben hast.'],
+  ['gelernt', 'Von Hermes gelernt', 'Skills, die dein Agent nebenbei selbst angelegt hat. Er pflegt und archiviert sie auch selbst.'],
   ['arbeitsplatz', 'Arbeitsplatz', 'Skills eines Arbeitsplatzes; alle Mitglieder und sein Agent nutzen sie.'],
   ['firma', 'Firma', 'Firmenweite Skills aus dem Wiki, für alle Agenten.'],
   ['grundausstattung', 'Grundausstattung', 'Von mitarbyte mitgeliefert und gepflegt.']
@@ -330,7 +331,8 @@ function apSkills(skills, ap) {
 
 function topSkills(skills, n) {
   const eigene = (skills || []).filter(x => x.ebene !== 'grundausstattung')
-  return [...eigene].sort((a, b) => (b.sessions_30t || 0) - (a.sessions_30t || 0) || a.name.localeCompare(b.name)).slice(0, n)
+  // Selbst angelegte vor den von Hermes gelernten: sie tragen mehr Absicht; innerhalb nach Nutzung.
+  return [...eigene].sort((a, b) => (a.gelernt ? 1 : 0) - (b.gelernt ? 1 : 0) || (b.sessions_30t || 0) - (a.sessions_30t || 0) || a.name.localeCompare(b.name)).slice(0, n)
 }
 
 function weitermachen(pr) {
@@ -419,6 +421,10 @@ const SEITE_CSS = `
 .kios-p-zeile:hover .kios-p-pfeil, .kios-p-zeile:focus-visible .kios-p-pfeil { opacity: 1; }
 .kios-p-symbol { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-size: 16px;
   background: var(--portal-surface-control, rgba(127,127,127,.08)); color: var(--portal-text-secondary, var(--ui-text-secondary)); }
+.kios-gelernt { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 500;
+  color: var(--portal-text-tertiary, var(--ui-text-tertiary)); box-shadow: inset 0 0 0 1px var(--portal-sidebar-agent-rule, rgba(127,127,127,.25)); }
+.kios-gelernt .codicon { font-size: 11px !important; }
+.kios-gelernt-klein { padding: 0; background: none; margin-right: 4px; vertical-align: -1px; }
 .kios-p-zahl { font-size: 12px; color: var(--portal-text-tertiary, var(--ui-text-tertiary)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kios-p-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .kios-p-suche { box-sizing: border-box; flex: 1 1 220px; min-width: 0; padding: 8px 12px; border-radius: 8px; font: inherit; font-size: 13px; color: inherit;
@@ -433,6 +439,12 @@ const SEITE_CSS = `
 .kios-p-fuss { font-size: 12px; color: var(--portal-text-tertiary, var(--ui-text-tertiary)); }
 .kios-p-fuss button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 `
+
+// Sichtbare Marke für Skills, die Hermes selbst angelegt hat (created_by=agent, Cockpit-Feld `gelernt`).
+function GelerntMarke({ klein }) {
+  return h('span', { className: klein ? 'kios-gelernt kios-gelernt-klein' : 'kios-gelernt', title: 'Von Hermes selbst gelernt' },
+    h(Codicon, { name: 'sparkle' }), klein ? null : 'gelernt')
+}
 
 function PZeile({ titel, neben, vorne, rechts, symbol = 'arrow-right', hilfe, onClick }) {
   const knopf = h('button', { type: 'button', className: 'kios-p-zeile', onClick },
@@ -483,10 +495,10 @@ function Skills({ st }) {
   const aps = [...new Set(d.skills.filter(x => x.arbeitsplatz).map(x => x.arbeitsplatz))].sort()
   const qq = q.trim().toLowerCase()
   const liste = d.skills
-    .filter(x => ebene === 'alle' || x.ebene === ebene)
+    .filter(x => ebene === 'alle' || (ebene === 'gelernt' ? x.gelernt : x.ebene === ebene && !(ebene === 'lokal' && x.gelernt)))
     .filter(x => !ap || x.arbeitsplatz === ap)
     .filter(x => !qq || x.name.toLowerCase().includes(qq) || (x.beschreibung || '').toLowerCase().includes(qq))
-    .sort((a, b) => (b.sessions_30t || 0) - (a.sessions_30t || 0) || a.name.localeCompare(b.name))
+    .sort((a, b) => (a.gelernt ? 1 : 0) - (b.gelernt ? 1 : 0) || (b.sessions_30t || 0) - (a.sessions_30t || 0) || a.name.localeCompare(b.name))
   const ebenenName = Object.fromEntries(EBENEN.map(([k, l]) => [k, l]))
   const beschr = x => (x.beschreibung || '').replace(/^\(Dummy\)\s*/, '').split(/\s[—–]\s|\sTrigger:|\.\s/)[0]
   return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
@@ -504,8 +516,9 @@ function Skills({ st }) {
       h(PZeile, {
         key: `${x.ebene}:${x.profil}:${x.arbeitsplatz}:${x.name}`,
         titel: lesbar(x.name),
-        neben: [x.arbeitsplatz ? lesbar(x.arbeitsplatz) : ebenenName[x.ebene] || x.ebene, beschr(x)].filter(Boolean).join(' · '),
-        rechts: x.sessions_30t ? h('span', { className: 'kios-p-zahl' }, `${x.sessions_30t}× genutzt`) : null,
+        neben: [x.arbeitsplatz ? lesbar(x.arbeitsplatz) : ebenenName[x.gelernt ? 'gelernt' : x.ebene] || x.ebene, beschr(x)].filter(Boolean).join(' · '),
+        rechts: (x.gelernt || x.sessions_30t) ? h('span', { style: { display: 'inline-flex', gap: 8, alignItems: 'center' } },
+          x.gelernt && h(GelerntMarke, {}), x.sessions_30t ? h('span', { className: 'kios-p-zahl' }, `${x.sessions_30t}× genutzt`) : null) : null,
         symbol: 'edit',
         hilfe: 'Setzt den Skill ins Eingabefeld, du ergänzt nur noch dein Anliegen.',
         onClick: () => skillNutzen(x.name)
@@ -685,6 +698,12 @@ const LEISTE_CSS = `
 .kios-l-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 6px; }
 .kios-l-chip { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 999px; font-size: 12px;
   background: var(--portal-surface-control, rgba(127,127,127,.08)); transition: background-color 120ms ease-out; }
+.kios-gelernt { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 500;
+  color: var(--portal-text-tertiary, var(--ui-text-tertiary)); box-shadow: inset 0 0 0 1px var(--portal-sidebar-agent-rule, rgba(127,127,127,.25)); }
+.kios-gelernt .codicon { font-size: 11px !important; }
+.kios-gelernt-klein { padding: 0; background: none; margin-right: 4px; vertical-align: -1px; }
+.kios-l-chip-gelernt { background: transparent; color: var(--portal-text-tertiary, var(--ui-text-tertiary)); box-shadow: inset 0 0 0 1px var(--portal-sidebar-agent-rule, rgba(127,127,127,.25)); }
+.kios-l-chip-gelernt .kios-gelernt { color: inherit; }
 .kios-l-chip:hover { background: var(--portal-surface-control-hover, rgba(127,127,127,.16)); }
 .kios-l-chip:focus-visible { outline: 2px solid var(--portal-focus-ring-color, var(--ui-accent)); outline-offset: 1px; }
 .kios-l-warn { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; margin: 0 6px;
@@ -751,8 +770,9 @@ function Leiste() {
     skills.length > 0 && h('section', { className: 'kios-l-teil' },
       h('h3', { className: 'kios-l-titel' }, 'Skills'),
       h('div', { className: 'kios-l-chips' }, skills.map(x =>
-        tipp(x.beschreibung ? x.beschreibung.replace(/^\(Dummy\)\s*/, '') : 'Fertiger Ablauf deines Agenten.',
-          h('button', { type: 'button', className: 'kios-l-chip', onClick: () => skillNutzen(x.name) }, lesbar(x.name)),
+        tipp((x.gelernt ? 'Von Hermes selbst gelernt. ' : '') + (x.beschreibung ? x.beschreibung.replace(/^\(Dummy\)\s*/, '') : 'Fertiger Ablauf deines Agenten.'),
+          h('button', { type: 'button', className: x.gelernt ? 'kios-l-chip kios-l-chip-gelernt' : 'kios-l-chip', onClick: () => skillNutzen(x.name) },
+            x.gelernt && h(GelerntMarke, { klein: true }), lesbar(x.name)),
           { key: x.name, side: 'bottom', align: 'start', collisionPadding: 12 }))))),
     h('div', { className: 'kios-l-fussleiste' },
       h('button', { type: 'button', className: 'kios-l-fuss', onClick: () => host.navigate(ROUTE) },
