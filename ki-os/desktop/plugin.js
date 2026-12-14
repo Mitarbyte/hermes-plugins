@@ -791,6 +791,17 @@ const pill = s.chip(false)
 // offene Punkte sofort an ihrem Ort im KI-OS ab (kein Entwurf, 12.12.). Ab 70 % Kontext wird der Knopf
 // zur Erinnerung, bevor Hermes komprimiert. Je Chat nur einmal erinnern, nach dem Klick nicht mehr.
 const ABSCHLUSS_SKILL = 'session-abschliessen'
+// Fehlt der verwaltete Skill auf der VM (Schicht skills noch nicht gelaufen), ruft der Knopf ins Leere. Dann:
+// ein gleichwertiger Skill (`sichern`, geteilt im Wiki) oder die ausgeschriebene Bitte. Ohne Daten (noch nicht
+// geladen) bleibt es beim Skill — das ist der Normalfall.
+const ABSCHLUSS_ERSATZ = ['sichern']
+const ABSCHLUSS_TEXT = 'Schließ diese Session ab: Leg alles Wichtige aus diesem Chat direkt im KI-OS ab — Entscheidungen, Fakten, Zusagen, offene Punkte und Erkenntnisse an ihren Ort (Projektakte, Arbeitsplatz-Wissen, Skill, Wiki oder Notiz), damit der Chat danach gelöscht werden kann. Sag mir am Ende kurz, was wo liegt.'
+function abschlussBefehl() {
+  const namen = store.daten && Array.isArray(store.daten.skills) ? new Set(store.daten.skills.map(x => x.name)) : null
+  if (!namen || namen.has(ABSCHLUSS_SKILL)) return `/${ABSCHLUSS_SKILL}`
+  const ersatz = ABSCHLUSS_ERSATZ.find(n => namen.has(n))
+  return ersatz ? `/${ersatz}` : ABSCHLUSS_TEXT
+}
 const ABSCHLUSS_AB = 70 // Prozent Kontext
 const abgeschlossen = new Set()
 const ABSCHLUSS_HILFE = 'Dein Agent geht den Chat durch und legt Entscheidungen, Fakten, Zusagen und offene Punkte an der richtigen Stelle im KI-OS ab — in Akten, im Arbeitsplatz-Wissen oder in deinen Notizen. Danach kann der Chat gekürzt oder gelöscht werden, ohne dass etwas verloren geht.'
@@ -815,8 +826,9 @@ function SessionAbschluss() {
   const voll = prozent >= ABSCHLUSS_AB
   const los = () => {
     setFrage(false)
-    const ok = host.composer.submit(null, `/${ABSCHLUSS_SKILL}`)
-    if (!ok) return entwurfImNeuenChat(`/${ABSCHLUSS_SKILL}`, 'Session abschließen')
+    const befehl = abschlussBefehl()
+    const ok = host.composer.submit(null, befehl)
+    if (!ok) return entwurfImNeuenChat(befehl, 'Session abschließen')
     abgeschlossen.add(stored)
     neu(x => x + 1)
   }
@@ -897,7 +909,7 @@ export default {
       { id: 'palette-problem', area: PALETTE_AREA, data: { id: 'kios-problem', label: 'Problem melden (mitarbyte-Support)', keywords: ['problem', 'fehler', 'bug', 'support', 'hilfe', 'geht nicht', 'kaputt'], run: () => hilfeStarten('problem') } },
       { id: 'palette-feedback', area: PALETTE_AREA, data: { id: 'kios-feedback', label: 'Feedback zum Coaching-Programm (mitarbyte)', keywords: ['feedback', 'bewertung', 'rückmeldung', 'mitarbyte', 'coaching', 'programm'], run: () => hilfeStarten('feedback') } },
       { id: 'palette-handy', area: PALETTE_AREA, data: { id: 'kios-handy', label: 'KI-OS auf dem Handy öffnen (QR-Code)', keywords: ['handy', 'smartphone', 'mobil', 'qr', 'iphone', 'android'], run: () => { host.navigate(ROUTE); setTimeout(() => handyOeffnen(true), 300) } } },
-      { id: 'palette-abschluss', area: PALETTE_AREA, data: { id: 'kios-abschluss', label: 'Session abschließen (Wichtiges im KI-OS ablegen)', keywords: ['session', 'abschließen', 'sichern', 'ablegen', 'chat', 'ki-os'], run: () => { if (!host.composer.submit(null, `/${ABSCHLUSS_SKILL}`)) host.notify({ kind: 'info', title: 'Session abschließen', message: 'Öffne zuerst den Chat, den du abschließen willst.' }) } } },
+      { id: 'palette-abschluss', area: PALETTE_AREA, data: { id: 'kios-abschluss', label: 'Session abschließen (Wichtiges im KI-OS ablegen)', keywords: ['session', 'abschließen', 'sichern', 'ablegen', 'chat', 'ki-os'], run: () => { if (!host.composer.submit(null, abschlussBefehl())) host.notify({ kind: 'info', title: 'Session abschließen', message: 'Öffne zuerst den Chat, den du abschließen willst.' }) } } },
       { id: 'palette-files', area: PALETTE_AREA, data: { id: 'kios-files', label: 'KI-OS: Dateien zeigen', keywords: ['ki-os', 'dateien', 'files', 'ordner'], run: () => ctx.runAction('view.showFiles') } }
     ])
 
