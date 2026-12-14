@@ -53,7 +53,7 @@ export default {
 
     const GRUND = {
       'agent-steuert': 'Der Agent steuert den Bot Screen – erst „Übernehmen“.',
-      'kein-screen': 'Für dieses Profil läuft kein Bot Screen.',
+      'kein-screen': 'Kein laufender Bot Screen gefunden – Bot Screen öffnen und „Übernehmen“.',
       leer: 'Die Zwischenablage im Bot Screen ist leer.',
       'zu-gross': 'Der kopierte Text ist größer als 256 KiB.',
       timeout: 'Die Zwischenablage im Bot Screen antwortet nicht.'

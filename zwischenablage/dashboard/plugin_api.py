@@ -45,6 +45,25 @@ def _lease(bd: Path) -> dict:
         return {}
 
 
+def _running(bd: Path) -> bool:
+    """Laeuft der Bot Screen? Wie Hermes selbst (bots/desktop/runtime.py, v0.23-v1.0.3): launcher.pid
+    haelt "<pid> <create_time>"; nur ein lebender Prozess mit derselben Startzeit zaehlt. Nach einem
+    Stopp bleiben env und lease.json (holder human) liegen, darum reicht deren Vorhandensein nicht."""
+    try:
+        pid_s, _, born_s = (bd / "launcher.pid").read_text(encoding="utf-8").strip().partition(" ")
+        pid, born = int(pid_s), float(born_s)
+    except (OSError, ValueError):
+        return False
+    try:
+        import psutil
+        proc = psutil.Process(pid)
+        return abs(proc.create_time() - born) < 0.01 and proc.status() != psutil.STATUS_ZOMBIE
+    except ImportError:
+        return Path(f"/proc/{pid}").exists()
+    except Exception:
+        return False
+
+
 def _bot_env(bd: Path) -> dict | None:
     try:
         lines = (bd / "env").read_text(encoding="utf-8").splitlines()
@@ -61,7 +80,11 @@ def _bot_env(bd: Path) -> dict | None:
 @router.get("/clip")
 def clip():
     # Der Screen, den zuletzt ein Mensch uebernommen hat
-    held = [(float(_lease(bd).get("since") or 0), bd) for bd in _screens() if _lease(bd).get("holder") == "human"]
+    # (nur laufende Screens; ein gestoppter behaelt seine Lease)
+    running = [bd for bd in _screens() if _running(bd)]
+    if not running:
+        return {"ok": False, "grund": "kein-screen"}
+    held = [(float(_lease(bd).get("since") or 0), bd) for bd in running if _lease(bd).get("holder") == "human"]
     if not held:
         return {"ok": False, "grund": "agent-steuert"}
     bd = max(held)[1]
@@ -69,10 +92,12 @@ def clip():
     if env is None:
         return {"ok": False, "grund": "kein-screen"}
     try:
-        out = subprocess.run([sys.executable, str(_HELPER)], env=env, capture_output=True, timeout=4).stdout
+        res = subprocess.run([sys.executable, str(_HELPER)], env=env, capture_output=True, timeout=4)
     except subprocess.TimeoutExpired:
         return {"ok": False, "grund": "timeout"}
-    text = out.decode("utf-8", "replace")
+    if res.returncode == 3:  # X-Server nicht erreichbar
+        return {"ok": False, "grund": "kein-screen"}
+    text = res.stdout.decode("utf-8", "replace")
     if not text or len(text) > _MAX:
         return {"ok": False, "grund": "leer" if not text else "zu-gross"}
     return {"ok": True, "text": text}

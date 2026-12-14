@@ -88,8 +88,8 @@ Klappt das Rausholen nicht, zeigt die App oben rechts eine Meldung „Zwischenab
 | Meldung | Bedeutung | Abhilfe |
 |---|---|---|
 | Der Agent steuert den Bot Screen | Lease liegt beim Agenten | Im Bot Screen **Übernehmen** |
-| Für dieses Profil läuft kein Bot Screen | Kein Screen mit menschlicher Steuerung gefunden | Bot Screen öffnen, übernehmen |
-| Die Zwischenablage im Bot Screen ist leer | Nichts kopiert – oder der Bot Screen wurde gestoppt (bekannte Ungenauigkeit) | Erneut kopieren; Screen neu öffnen |
+| Kein laufender Bot Screen gefunden | Kein Bot Screen läuft (auch: wurde gestoppt) | Bot Screen öffnen, übernehmen |
+| Die Zwischenablage im Bot Screen ist leer | Nichts kopiert | Erneut kopieren |
 | Der kopierte Text ist größer als 256 KiB | Grenze des Bot Screens | Kleinere Stücke kopieren |
 | Die Zwischenablage im Bot Screen antwortet nicht | Lesen hat zu lange gedauert | Noch einmal Strg+C |
 | VM-Schnittstelle antwortet nicht / `404 Plugin not found` | Hermes-Teil fehlt im Profil, das die App gerade fragt | Schritt 2 aus „Installieren“ |
@@ -130,5 +130,7 @@ Weitere Fälle:
 
 ## Änderungen
 
+- **0.1.1** (12/2026) – Gestoppter Bot Screen meldet „Kein laufender Bot Screen“ statt „leer“ (prüft den
+  Launcher wie Hermes selbst; v0.23–v1.0.3).
 - **0.1.0** (11/2026) – Rein und raus, Mac-Tasten, Meldungen nach fehlgeschlagenem Rausholen, Suche des
   gesteuerten Screens über alle Profile.
