@@ -109,8 +109,8 @@ const AP_ORDNER = [
 ]
 const EBENEN = [
   ['alle', 'Alle', ''],
-  ['lokal', 'Meine', 'Skills, die nur dein persönlicher Agent kennt und die du selbst angelegt oder in Auftrag gegeben hast.'],
-  ['gelernt', 'Von Hermes gelernt', 'Skills, die dein Agent nebenbei selbst angelegt hat. Er pflegt und archiviert sie auch selbst.'],
+  ['lokal', 'Meine', 'Skills deines persönlichen Agenten, die nicht Hermes geschrieben hat: von dir angelegt oder übernommen.'],
+  ['gelernt', 'Von Hermes gelernt', 'Skills, die dein Agent selbst geschrieben hat, im Chat oder nebenbei.'],
   ['arbeitsplatz', 'Arbeitsplatz', 'Skills eines Arbeitsplatzes; alle Mitglieder und sein Agent nutzen sie.'],
   ['firma', 'Firma', 'Firmenweite Skills aus dem Wiki, für alle Agenten.'],
   ['grundausstattung', 'Grundausstattung', 'Von mitarbyte mitgeliefert und gepflegt.']
@@ -514,7 +514,7 @@ function Skills({ st }) {
     liste.length === 0 && h('div', { className: 'kios-p-leer' }, 'Kein Skill passt zur Suche.'),
     h('div', { className: 'kios-p-teil' }, liste.slice(0, 200).map(x =>
       h(PZeile, {
-        key: `${x.ebene}:${x.profil}:${x.arbeitsplatz}:${x.name}`,
+        key: `${x.ebene}:${x.herkunft || ''}:${x.profil}:${x.arbeitsplatz}:${x.name}`,
         titel: lesbar(x.name),
         neben: [x.arbeitsplatz ? lesbar(x.arbeitsplatz) : ebenenName[x.gelernt ? 'gelernt' : x.ebene] || x.ebene, beschr(x)].filter(Boolean).join(' · '),
         rechts: (x.gelernt || x.sessions_30t) ? h('span', { style: { display: 'inline-flex', gap: 8, alignItems: 'center' } },
@@ -770,7 +770,7 @@ function Leiste() {
     skills.length > 0 && h('section', { className: 'kios-l-teil' },
       h('h3', { className: 'kios-l-titel' }, 'Skills'),
       h('div', { className: 'kios-l-chips' }, skills.map(x =>
-        tipp((x.gelernt ? 'Von Hermes selbst gelernt. ' : '') + (x.beschreibung ? x.beschreibung.replace(/^\(Dummy\)\s*/, '') : 'Fertiger Ablauf deines Agenten.'),
+        tipp((x.gelernt ? (x.gelernt_wie === 'learn' ? 'Von Hermes im Chat angelegt. ' : 'Von Hermes nebenbei gelernt. ') : '') + (x.beschreibung ? x.beschreibung.replace(/^\(Dummy\)\s*/, '') : 'Fertiger Ablauf deines Agenten.'),
           h('button', { type: 'button', className: x.gelernt ? 'kios-l-chip kios-l-chip-gelernt' : 'kios-l-chip', onClick: () => skillNutzen(x.name) },
             x.gelernt && h(GelerntMarke, { klein: true }), lesbar(x.name)),
           { key: x.name, side: 'bottom', align: 'start', collisionPadding: 12 }))))),
