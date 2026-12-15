@@ -108,8 +108,8 @@ const AP_ORDNER = [
 ]
 const EBENEN = [
   ['alle', 'Alle', ''],
-  ['lokal', 'Meine', 'Skills deines persönlichen Agenten, die nicht Hermes geschrieben hat: von dir angelegt oder übernommen.'],
-  ['gelernt', 'Von Hermes gelernt', 'Skills, die dein Agent selbst geschrieben hat, im Chat oder nebenbei.'],
+  ['lokal', 'Meine', 'Skills deines persönlichen Agenten, die mit dir entstanden sind: im Chat angelegt, von dir selbst geschrieben oder übernommen.'],
+  ['gelernt', 'Von Hermes gelernt', 'Skills, die dein Agent nach einem Chat im Hintergrund selbst angelegt hat, ohne dass jemand danach gefragt hat. Er pflegt sie auch selbst.'],
   ['arbeitsplatz', 'Arbeitsplatz', 'Skills eines Arbeitsplatzes; alle Mitglieder und sein Agent nutzen sie.'],
   ['firma', 'Firma', 'Firmenweite Skills aus dem Wiki, für alle Agenten.'],
   ['grundausstattung', 'Grundausstattung', 'Von mitarbyte mitgeliefert und gepflegt.']
@@ -769,7 +769,7 @@ function Leiste() {
     skills.length > 0 && h('section', { className: 'kios-l-teil' },
       h('h3', { className: 'kios-l-titel' }, 'Skills'),
       h('div', { className: 'kios-l-chips' }, skills.map(x =>
-        tipp((x.gelernt ? (x.gelernt_wie === 'learn' ? 'Von Hermes im Chat angelegt. ' : 'Von Hermes nebenbei gelernt. ') : '') + (x.beschreibung ? x.beschreibung.replace(/^\(Dummy\)\s*/, '') : 'Fertiger Ablauf deines Agenten.'),
+        tipp((x.gelernt ? 'Von Hermes im Hintergrund gelernt, ohne dass jemand gefragt hat. ' : '') + (x.beschreibung ? x.beschreibung.replace(/^\(Dummy\)\s*/, '') : 'Fertiger Ablauf deines Agenten.'),
           h('button', { type: 'button', className: x.gelernt ? 'kios-l-chip kios-l-chip-gelernt' : 'kios-l-chip', onClick: () => skillNutzen(x.name) },
             x.gelernt && h(GelerntMarke, { klein: true }), lesbar(x.name)),
           { key: x.name, side: 'bottom', align: 'start', collisionPadding: 12 }))))),
