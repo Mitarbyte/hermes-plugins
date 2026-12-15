@@ -785,7 +785,8 @@ function Leiste() {
 // --- Einstieg in neuer Unterhaltung ----------------------------------------------------------
 const pill = s.chip(false)
 // --- Session abschließen (B13) --------------------------------------------------------------------
-// Über dem Eingabefeld eines laufenden Chats: leiser Knopf „Session abschließen“. Ein Klick schickt den
+// In der Aktionsleiste des Eingabefelds (vor Modell-Pill und Senden) ein leiser Icon-Knopf „Session abschließen“
+// — nicht mehr als eigene Zeile darüber: die machte die Eingabe zu hoch (Rückmeldung Team 15.12.). Ein Klick schickt den
 // Grundausstattungs-Skill `session-abschliessen` im selben Chat ab — er legt Entscheidungen, Fakten und
 // offene Punkte sofort an ihrem Ort im KI-OS ab (kein Entwurf, 12.12.). Ab 70 % Kontext wird der Knopf
 // zur Erinnerung, bevor Hermes komprimiert. Je Chat nur einmal erinnern, nach dem Klick nicht mehr.
@@ -831,27 +832,41 @@ function SessionAbschluss() {
     abgeschlossen.add(stored)
     neu(x => x + 1)
   }
+  // Rückfrage ohne Breitenänderung (sonst bricht die Aktionsleiste um und das Feld wird doch höher): derselbe
+  // 28-px-Knopf wird zum Häkchen in Markenfarbe, ein zweiter Klick bestätigt.
   if (frage) {
-    return h('div', { className: 'kios-abschluss-zeile' },
+    return h('span', { className: 'kios-abschluss-zeile' },
       h('style', {}, ABSCHLUSS_CSS),
-      h('span', { className: 'kios-abschluss-frage' }, 'Wichtiges jetzt im KI-OS ablegen?'),
-      h('button', { type: 'button', className: 'kios-abschluss', onClick: () => setFrage(false) }, 'Abbrechen'),
-      h('button', { type: 'button', className: 'kios-abschluss voll', onClick: los },
-        h(Codicon, { name: 'check' }), 'Ja, abschließen'))
+      tipp('Nochmal klicken: Wichtiges jetzt im KI-OS ablegen. Sonst passiert nichts.',
+        h('button', { type: 'button', className: 'kios-abschluss voll', 'aria-label': 'Nochmal klicken zum Abschließen', onClick: los },
+          h(Codicon, { name: 'check' })), { side: 'top', align: 'end' }))
   }
-  const knopf = h('button', { type: 'button', className: `kios-abschluss${voll ? ' voll' : ''}`, onClick: () => setFrage(true) },
-    h(Codicon, { name: voll ? 'archive' : 'check-all' }),
-    voll ? `Der Chat ist zu ${prozent} % voll – Session abschließen` : 'Session abschließen')
-  return h('div', { className: 'kios-abschluss-zeile' },
+  // Nur Icon, immer 28 px (breiter bricht die Aktionsleiste um); ab 70 % Kontext in Markenfarbe, Füllstand im Tooltip.
+  const titel = voll ? `Der Chat ist zu ${prozent} % voll – Session abschließen` : 'Session abschließen'
+  const knopf = h('button', { type: 'button', className: `kios-abschluss${voll ? ' voll' : ''}`, 'aria-label': titel,
+    onClick: () => { setFrage(true); host.notify({ kind: 'info', title: 'Session abschließen', message: 'Zum Bestätigen nochmal auf ✓ klicken.' }) } },
+    h(Codicon, { name: voll ? 'archive' : 'check-all' }))
+  return h('span', { className: 'kios-abschluss-zeile' },
     h('style', {}, ABSCHLUSS_CSS),
-    tipp(ABSCHLUSS_HILFE, knopf, { side: 'top', align: 'end' }))
+    tipp(h('div', {}, h('div', { style: { fontWeight: 600, marginBottom: 4 } }, titel), ABSCHLUSS_HILFE), knopf, { side: 'top', align: 'end' }))
 }
 
 const ABSCHLUSS_CSS = `
-.kios-abschluss-zeile { display: flex; justify-content: flex-end; align-items: center; gap: 4px; padding: 0 4px 6px; }
-.kios-abschluss-frage { font-size: 12px; margin-right: 4px; color: var(--portal-text-secondary, var(--ui-text-secondary)); }
-.kios-abschluss { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 10px; border-radius: 999px; font-size: 12px; color: var(--portal-text-tertiary, var(--ui-text-tertiary));
+.kios-abschluss-zeile { display: inline-flex; align-items: center; gap: 2px; margin-right: 2px; }
+/* Links neben Diktieren statt neben Senden (15.12.: Diktieren und Sprechen bleiben ein Paar). Hermes hat
+   vor dem Mikro keinen Slot; composer.actions liegt in .portal-composer-trail. Die Leiste wird nur umsortiert:
+   trail löst sich in die Aktionsreihe auf (display: contents), unser Slot bekommt order 1. Nur wenn der Knopf da
+   ist (:has), sonst bleibt alles wie in Hermes. */
+[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-voice { order: 2; }
+[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-more-slot { order: 3; }
+[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-trail { display: contents; }
+[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-trail > * { order: 4; }
+[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-trail > :has(.kios-abschluss-zeile),
+[data-portal-composer] .portal-composer-actions > .portal-composer-trail > .kios-abschluss-zeile { order: 1; }
+.kios-abschluss-frage { font-size: 12px; margin: 0 2px; white-space: nowrap; color: var(--portal-text-secondary, var(--ui-text-secondary)); }
+.kios-abschluss { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; font-size: 12px; white-space: nowrap;
+  color: var(--portal-text-tertiary, var(--ui-text-tertiary));
   transition: background-color 120ms ease-out, color 120ms ease-out; }
 .kios-abschluss:hover { background: var(--portal-surface-row-hover, rgba(127,127,127,.1)); color: var(--portal-text-primary, var(--ui-text-primary)); }
 .kios-abschluss:focus-visible { outline: 2px solid var(--portal-focus-ring-color, var(--ui-accent)); outline-offset: 1px; }
@@ -893,7 +908,7 @@ export default {
       // hideOnly (wie Sessions/Bots): kein „Close“ am Reiter, nur Aus-/Einblenden im Zonen-Menü und ⌘K.
       // Ohne das schaltete „Close“ das ganze Plugin ab (Hermes: einziger Pane eines Plugins → Plugin aus).
       { id: 'leiste-tab', area: 'panes', title: 'KI-OS', data: { placement: 'right', dock: { pane: 'files', pos: 'center' }, width: '300px', collapsible: true, hideOnly: true }, render: () => h(Leiste, {}) },
-      { id: 'abschluss', area: COMPOSER_AREAS.top, render: () => h(SessionAbschluss, {}) },
+      { id: 'abschluss', area: COMPOSER_AREAS.actions, render: () => h(SessionAbschluss, {}) },
       // Kein eigener Leerzustand mehr (bis 15.12. „KI-OS · Womit fangen wir an?“): Platz für Agenten-
       // Startscreen und das Wasserzeichen der Marke (render-oberflaeche.py, Feld wasserzeichen).
       { id: 'starter', area: COMPOSER_AREAS.underside, render: () => h(NeuerChatEinstieg, {}) },
