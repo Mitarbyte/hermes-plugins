@@ -5,7 +5,6 @@
 // Daten: Plugin ki-os (engines/hermes/plugins/ki-os, kios_oberflaeche.py) unter /api/plugins/ki-os/.
 // Doku: docs/betrieb/vm-management/08-engine/desktop-app.md § Schalter oberflaeche.
 import {
-  CHAT_EMPTY_AREA,
   Codicon,
   CopyButton,
   Dialog,
@@ -870,14 +869,6 @@ function NeuerChatEinstieg() {
       h('button', { type: 'button', style: { ...pill, borderColor: 'transparent', color: C.accent }, onClick: () => host.navigate(ROUTE) }, 'Mein KI-OS →')))
 }
 
-function LeererChat() {
-  return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '64px 24px', textAlign: 'center' } },
-    h('div', { style: { fontSize: 34, fontWeight: 700 } }, 'KI-OS'),
-    h('div', { style: s.bar }),
-    h('p', { style: { ...s.lead, textAlign: 'center' } }, 'Womit fangen wir an?'),
-    h('button', { type: 'button', style: s.link, onClick: () => host.navigate(ROUTE) }, 'Mein KI-OS ansehen →'))
-}
-
 export default {
   id: 'ki-os', // = Ordnername und Backend-Namespace /api/plugins/ki-os (Plugin ki-os)
   name: 'KI-OS',
@@ -903,7 +894,8 @@ export default {
       // Ohne das schaltete „Close“ das ganze Plugin ab (Hermes: einziger Pane eines Plugins → Plugin aus).
       { id: 'leiste-tab', area: 'panes', title: 'KI-OS', data: { placement: 'right', dock: { pane: 'files', pos: 'center' }, width: '300px', collapsible: true, hideOnly: true }, render: () => h(Leiste, {}) },
       { id: 'abschluss', area: COMPOSER_AREAS.top, render: () => h(SessionAbschluss, {}) },
-      { id: 'empty', area: CHAT_EMPTY_AREA, data: { render: () => h(LeererChat, {}) } },
+      // Kein eigener Leerzustand mehr (bis 15.12. „KI-OS · Womit fangen wir an?“): Platz für Agenten-
+      // Startscreen und das Wasserzeichen der Marke (render-oberflaeche.py, Feld wasserzeichen).
       { id: 'starter', area: COMPOSER_AREAS.underside, render: () => h(NeuerChatEinstieg, {}) },
       { id: 'palette', area: PALETTE_AREA, data: { id: 'kios-open', label: 'KI-OS: Übersicht öffnen', keywords: ['ki-os', 'arbeitsplatz', 'skills', 'artefakte'], run: () => host.navigate(ROUTE) } },
       { id: 'palette-problem', area: PALETTE_AREA, data: { id: 'kios-problem', label: 'Problem melden (mitarbyte-Support)', keywords: ['problem', 'fehler', 'bug', 'support', 'hilfe', 'geht nicht', 'kaputt'], run: () => hilfeStarten('problem') } },
