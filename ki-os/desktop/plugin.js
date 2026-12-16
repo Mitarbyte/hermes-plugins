@@ -157,6 +157,17 @@ let REST = null
 const store = { daten: null, fehler: null, laedt: false, gen: 0, subs: new Set() }
 function melden() { const snap = { daten: store.daten, fehler: store.fehler, laedt: store.laedt }; store.subs.forEach(fn => fn(snap)) }
 // neu=true: auch während eines Ladevorgangs (Quellwechsel) — die ältere Antwort wird über gen verworfen.
+// --- Schnittstelle zur VM ----------------------------------------------------------------------
+// Muss zu API in engines/hermes/plugins/ki-os/kios_oberflaeche.py passen (Test hermes-oberflaeche.py).
+// Die Versionsnummern beider Plugins laufen getrennt; nur hier wird verglichen. VM ohne "api" = 1.
+const KIOS_API = 1
+function apiHinweis(d) {
+  const vm = (d && Number.isInteger(d.api)) ? d.api : 1
+  if (vm < KIOS_API) return 'Dein KI-OS ist älter als dieses Plugin. Manche Anzeigen fehlen, bis dein KI-OS aktualisiert ist.'
+  if (vm > KIOS_API) return 'Für dein KI-OS gibt es ein neueres Plugin. Bitte das KI-OS-Plugin in der Desktop-App aktualisieren.'
+  return null
+}
+
 async function laden(frisch, neu) {
   if (!REST || (store.laedt && !neu)) return
   const gen = ++store.gen
@@ -348,6 +359,8 @@ function oeffnen(ctx, url) {
 function Laden({ st }) {
   if (st.fehler) return h('div', { style: s.warn }, `Daten nicht geladen: ${st.fehler}`)
   if (!st.daten) return h('div', { style: s.small }, 'Lade dein KI-OS …')
+  const hinweis = apiHinweis(st.daten)
+  if (hinweis) return h('div', { style: s.warn }, hinweis)
   return null
 }
 
