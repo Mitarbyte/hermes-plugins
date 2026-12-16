@@ -389,7 +389,8 @@ const SEITE_CSS = `
   border-bottom: 1px solid var(--portal-border-subtle, rgba(127,127,127,.18)); }
 .kios-p-vorschau-ersatz { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px;
   color: var(--portal-text-tertiary, var(--ui-text-tertiary)); }
-.kios-p-vorschau-rahmen { position: absolute; inset: 0; width: 400%; height: 400%; transform: scale(.25); transform-origin: 0 0;
+.kios-p-vorschau-rahmen { position: absolute; top: 0; left: 0; width: calc(400% + 24px); height: 400%; border: 0;
+  /* +24px: die Scrollleiste der Seite liegt außerhalb der Kachel */ transform: scale(.25); transform-origin: 0 0;
   pointer-events: none; opacity: 0; transition: opacity 240ms ease-out; }
 .kios-p-vorschau-rahmen.geladen { opacity: 1; }
 .kios-p-oeffnen { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
@@ -539,7 +540,8 @@ function Skills({ st }) {
 }
 
 // Kachel mit Live-Vorschau: das Artefakt selbst, verkleinert (1/4) in einem Sandbox-Rahmen (SDK, opaker
-// Ursprung, lazy). Nicht klickbar/fokussierbar (`inert`), die ganze Kachel öffnet. Bis der Rahmen geladen ist
+// Ursprung, lazy). siteOrigin: Das Artefakt behält seinen eigenen Ursprung, sonst lädt es seine relativen
+// Dateien (styles.css, app.js) ohne Anmelde-Cookie nicht und die Vorschau zeigt rohes HTML (16.12.). Nicht klickbar/fokussierbar (`inert`), die ganze Kachel öffnet. Bis der Rahmen geladen ist
 // — oder wenn das Artefakt keine URL hat — steht ein ruhiges Symbol da.
 function Kachel({ a, icon, ctx }) {
   const [geladen, setGeladen] = useState(false)
@@ -548,7 +550,7 @@ function Kachel({ a, icon, ctx }) {
     h('div', { className: 'kios-p-vorschau' },
       h('div', { className: 'kios-p-vorschau-ersatz', 'aria-hidden': true }, h(Codicon, { name: icon })),
       a.url && h('div', { ref: el => { if (el) el.setAttribute('inert', '') }, 'aria-hidden': true },
-        h(SandboxedFrame, { src: a.url, title: `Vorschau ${titel}`, className: `kios-p-vorschau-rahmen${geladen ? ' geladen' : ''}`, onLoad: () => setGeladen(true) })),
+        h(SandboxedFrame, { src: a.url, siteOrigin: true, title: `Vorschau ${titel}`, className: `kios-p-vorschau-rahmen${geladen ? ' geladen' : ''}`, onLoad: () => setGeladen(true) })),
       h('span', { className: 'kios-p-oeffnen', 'aria-hidden': true }, h(Codicon, { name: 'link-external' }))),
     h('div', { className: 'kios-p-kachel-text' },
       h('span', { className: 'kios-p-kachel-titel' }, titel),

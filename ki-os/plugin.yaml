@@ -1,5 +1,5 @@
 name: ki-os
-version: 1.0.11
+version: 1.0.12
 description: "KI-OS-Oberfläche in der Desktop-App: Mein KI-OS, KI-OS-Leiste, Farben und Logo der verbundenen KI-OS-VM."
 author: Mitarbyte
 kind: standalone
