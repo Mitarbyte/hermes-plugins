@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-rrloScl+K83y3dEd9YhBAWo6i8hiKCDq2kFQnoqtJy4='">
+<title>KI-OS-Oberfläche installieren</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 34rem; margin: 12vh auto; padding: 0 1.25rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .75rem; }
+  a.knopf { display: inline-block; padding: .65rem 1.1rem; border-radius: .5rem; background: #1f5eff; color: #fff; text-decoration: none; font-weight: 600; }
+  .hinweis { margin-top: 1.5rem; padding: .75rem 1rem; border-radius: .5rem; background: rgba(127,127,127,.12); font-size: .9rem; }
+  code { font-size: .85em; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>KI-OS-Oberfläche installieren</h1>
+<p>Dein Browser fragt gleich, ob er <strong>Hermes</strong> öffnen darf. Erlaube das, bestätige in Hermes die Installation und starte die App danach neu.</p>
+<p><a class="knopf" id="los" href="hermes://plugin/install?repo=Mitarbyte/hermes-plugins/ki-os&amp;enable=1&amp;force=1">Hermes öffnen und installieren</a></p>
+<div class="hinweis">
+  <strong>Prüfe im Hermes-Dialog:</strong> Als Quelle muss <code>Mitarbyte/hermes-plugins</code> stehen. Steht dort etwas anderes, brich ab.
+  <br><br>Nichts passiert? Dann ist die Hermes-App nicht installiert oder der Browser hat die Anfrage blockiert. Klick auf den Knopf oben.
+</div>
+<script>location.href = "hermes://plugin/install?repo=Mitarbyte/hermes-plugins/ki-os&enable=1&force=1"</script>
+</body>
+</html>
