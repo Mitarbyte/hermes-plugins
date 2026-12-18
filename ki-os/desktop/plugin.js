@@ -472,6 +472,15 @@ function UpdateHinweis({ st }) {
     lauf && lauf !== 'laeuft' && lauf !== 'fertig' && installieren && knopf('Im Browser installieren', imBrowser, 'link-external'))
 }
 
+// Versionszeile unten auf der Seite: immer sichtbar (auch für den Support). In der Webapp ohne
+// Zusatz, weil das Plugin dort immer der Stand der VM ist.
+function VersionZeile({ st }) {
+  const neu = st.daten && st.daten.plugin_version
+  let zusatz = ''
+  if (MARKE_EINGEBETTET === null && neu) zusatz = versionNeuer(neu, KIOS_VERSION) ? ' · Update verfügbar' : ' · aktuell'
+  return h('div', { className: 'kios-p-fuss kios-p-version' }, `Oberfläche ${KIOS_VERSION}${zusatz}`)
+}
+
 // --- Seite „Mein KI-OS“ --------------------------------------------------------------------------
 // Dieselbe Formensprache wie die Leiste: Listen statt Kartenraster, ganze Zeile als Schaltfläche,
 // Erklärungen im Tooltip, Tokens der App. Keine Kicker, keine Kennzahl-Kacheln.
@@ -568,6 +577,7 @@ const SEITE_CSS = `
   background: color-mix(in srgb, #E0A100 14%, transparent); }
 .kios-p-leer { padding: 28px 0; color: var(--portal-text-tertiary, var(--ui-text-tertiary)); font-size: 13px; }
 .kios-p-fuss { font-size: 12px; color: var(--portal-text-tertiary, var(--ui-text-tertiary)); }
+.kios-p-version { margin-top: 8px; }
 .kios-p-fuss button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 `
 
@@ -815,6 +825,7 @@ function makePage(ctx) {
           handyMoeglich() && h('button', { type: 'button', className: 'kios-p-tab kios-p-handy', style: { marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }, onClick: () => handyOeffnen(true) },
             h(Codicon, { name: 'device-mobile' }), 'Auf dem Handy')),
         inhalt,
+        h(VersionZeile, { st }),
         h(HandyDialog, {})))
   }
 }
