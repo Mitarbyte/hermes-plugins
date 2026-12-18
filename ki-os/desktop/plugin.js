@@ -273,13 +273,30 @@ function chatMit(profil) {
   Promise.resolve().then(() => host.newChat(profil)).catch(e => host.notifyError(e, 'Chat konnte nicht geöffnet werden'))
 }
 
-function skillNutzen(name) {
+// Welcher Agent führt einen neuen Chat? Nie „der gerade aktive“ (Hermes nimmt ohne Angabe das Profil, das in der
+// App zuletzt aktiv war, das ist für den Nutzer nicht erkennbar, 16.12.). Persönliche Skills: ihr Profil;
+// Arbeitsplatz-Skills: der Agent des Arbeitsplatzes; alles andere: der persönliche Agent.
+function agentFuer(x) {
+  if (!x) return 'default'
+  if (x.ebene === 'lokal') return x.profil || 'default'
+  if (x.ebene === 'arbeitsplatz') {
+    const ap = ((store.daten && store.daten.arbeitsplaetze) || []).find(a => a.name === x.arbeitsplatz || a.slug === x.arbeitsplatz)
+    return (ap && ap.agenten && ap.agenten[0]) || 'default'
+  }
+  return 'default'
+}
+function agentName(profil) {
+  return !profil || profil === 'default' ? 'deinem persönlichen Agenten' : lesbar(profil)
+}
+
+function skillNutzen(x) {
+  const name = x.name
   // Im Chat: Befehl vorn ins vorhandene Eingabefeld. Auf „Mein KI-OS“ liegt der Chat unsichtbar unter der Seite
   // (insertText träfe sein verdecktes Feld) → dort immer ein neuer Chat mit dem Befehl.
   const aufSeite = (location.hash ? location.hash.slice(1) : location.pathname).split('?')[0].replace(/\/$/, '') === ROUTE
-  if (aufSeite) return entwurfImNeuenChat(`/${name} `, `/${name}`)
+  if (aufSeite) return entwurfImNeuenChat(`/${name} `, `/${name}`, agentFuer(x))
   host.composer.insertText(null, `/${name} `, { mode: 'prefix' }).then(ok => {
-    if (!ok) entwurfImNeuenChat(`/${name} `, `/${name}`)
+    if (!ok) entwurfImNeuenChat(`/${name} `, `/${name}`, agentFuer(x))
   })
 }
 
@@ -296,11 +313,37 @@ const HILFE = {
 
 // Neuer Chat mit vorbereitetem Text im Eingabefeld — von Seiten aus, auf denen kein Eingabefeld sichtbar ist
 // (setDraft ohne sichtbares Feld tut nichts). Wartet, bis das Feld des neuen Chats da ist.
-async function entwurfImNeuenChat(text, hinweis, profil) {
+async function entwurfImNeuenChat(text, hinweis, profil = 'default') {
   try {
-    await (profil ? host.newChat(profil) : host.newChat())
+    // Webapp: Ein Chat eines anderen Agenten hinterlässt `?profile=<agent>` in der Adresse, und Hermes behandelt
+    // das als Festlegung des ganzen Fensters (windowProfileOverride) — newChat(profil) landet dann trotzdem beim
+    // alten Agenten (16.12. auf test nachgestellt). Die Festlegung vorher aus der Adresse nehmen, Hash bleibt.
+    try {
+      const q = new URLSearchParams(location.search)
+      if (q.get('profile') && q.get('profile') !== profil) {
+        q.delete('profile')
+        history.replaceState(history.state, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash)
+      }
+    } catch (e) { /* Desktop-App ohne Adresszeile */ }
+    // Wie die Seitenleiste („+“ am Agenten): mit Route {connectionId, profile} → newSessionInAgent. Mit nur dem
+    // Namen nimmt Hermes newSessionInProfile, und das bleibt in der Webapp beim Agenten, auf den das Fenster
+    // beim Laden festgelegt wurde (17.12. auf test mit Hermes 1.0.6 nachgestellt).
+    let verbindung = 'local'
+    try { verbindung = (host.state.connectionId && host.state.connectionId.get()) || 'local' } catch (e) { /* älteres Hermes */ }
+    await host.newChat({ connectionId: verbindung, profile: profil })
+    // newChat kehrt zurück, sobald irgendein Entwurf steht; der Wechsel zum Ziel-Agenten läuft danach noch
+    // (in der Webapp sichtbar: der Text landete im Entwurf des vorher aktiven Agenten, 16.12.). Darum warten,
+    // bis der Entwurf dem Ziel gehört (host.state.profile = Agent des fokussierten Entwurfs), höchstens 8 s.
+    const aktuell = () => { try { return (host.state.profile && host.state.profile.get()) || 'default' } catch (e) { return null } }
+    for (let i = 0; i < 40 && aktuell() !== null && aktuell() !== profil; i++) await new Promise(r => setTimeout(r, 200))
     for (let i = 0; i < 10; i++) {
-      if (await host.composer.setDraft(null, text)) return
+      if (await host.composer.setDraft(null, text)) {
+        const bei = aktuell() || profil
+        host.notify({ kind: bei === profil ? 'info' : 'warning', title: hinweis || 'Neuer Chat',
+          message: bei === profil ? `Neuer Chat mit ${agentName(profil)}. Prüf den Text und schick ihn ab.`
+            : `Der Chat läuft mit ${agentName(bei)}, nicht mit ${agentName(profil)}. Wähl oben links den richtigen Agenten.` })
+        return
+      }
       await new Promise(r => setTimeout(r, 300))
     }
     host.notify({ kind: 'info', title: hinweis || 'Neuer Chat', message: `Tippe ins Eingabefeld: ${text}` })
@@ -337,6 +380,18 @@ function begruessung(d) {
 
 function apSkills(skills, ap) {
   return (skills || []).filter(x => x.ebene === 'arbeitsplatz' && (x.arbeitsplatz === ap.name || x.arbeitsplatz === ap.slug)).length
+}
+
+function apGruppen(aps) {
+  if (!aps.some(a => 'rolle' in a)) return [['Deine Arbeitsplätze', aps, 'Du bist noch in keinem Arbeitsplatz.']]
+  const owner = aps.filter(a => a.rolle === 'owner')
+  const mitglied = aps.filter(a => a.rolle && a.rolle !== 'owner')
+  const offen = aps.filter(a => !a.rolle)
+  return [
+    owner.length && ['Du bist Owner', owner],
+    ['Du bist Mitglied', mitglied, 'Du bist noch in keinem Arbeitsplatz Mitglied.'],
+    offen.length && ['Offen für alle', offen]
+  ].filter(Boolean)
 }
 
 function topSkills(skills, n) {
@@ -430,6 +485,14 @@ const SEITE_CSS = `
 .kios-p-liste { display: flex; flex-direction: column; margin-left: 54px; margin-top: 6px; }
 .kios-p-zeile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 8px 8px; margin: 0 -8px; border-radius: 8px; transition: background-color 120ms ease-out; }
 .kios-p-zeile:hover { background: var(--portal-surface-row-hover, rgba(127,127,127,.1)); }
+.kios-p-zeile-mit { display: flex; align-items: center; gap: 4px; }
+.kios-p-zeile-mit > :first-child { flex: 1; min-width: 0; }
+.kios-p-heben { all: unset; box-sizing: border-box; cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;
+  height: 28px; min-width: 28px; justify-content: center; padding: 0 6px; border-radius: 8px; font-size: 12px;
+  color: var(--portal-text-tertiary, var(--ui-text-tertiary)); transition: background-color 120ms ease-out, color 120ms ease-out; }
+.kios-p-heben:hover { background: var(--portal-surface-row-hover, rgba(127,127,127,.1)); color: var(--portal-text-primary, var(--ui-text-primary)); }
+.kios-p-heben:focus-visible { outline: 2px solid var(--portal-focus-ring-color, var(--ui-accent)); outline-offset: 1px; }
+.kios-p-heben.empfohlen { font-weight: 600; color: var(--portal-text-brand, var(--ui-accent)); }
 .kios-p-pfeil { flex-shrink: 0; color: var(--portal-text-tertiary, var(--ui-text-tertiary)); opacity: 0; transition: opacity 120ms ease-out; }
 .kios-p-zeile:hover .kios-p-pfeil, .kios-p-zeile:focus-visible .kios-p-pfeil { opacity: 1; }
 .kios-p-symbol { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-size: 16px;
@@ -459,7 +522,7 @@ function GelerntMarke({ klein }) {
     h(Codicon, { name: 'sparkle' }), klein ? null : 'gelernt')
 }
 
-function PZeile({ titel, neben, vorne, rechts, symbol = 'arrow-right', hilfe, onClick }) {
+function PZeile({ titel, neben, vorne, rechts, symbol = 'arrow-right', hilfe, onClick, aktion }) {
   const knopf = h('button', { type: 'button', className: 'kios-p-zeile', onClick },
     vorne,
     h('span', { className: 'kios-p-text' },
@@ -467,7 +530,23 @@ function PZeile({ titel, neben, vorne, rechts, symbol = 'arrow-right', hilfe, on
       neben && h('span', { className: 'kios-p-neben' }, neben)),
     rechts,
     h(Codicon, { name: symbol, className: 'kios-p-pfeil' }))
-  return hilfe ? tipp(hilfe, knopf, { side: 'bottom', align: 'start', collisionPadding: 12 }) : knopf
+  const zeile = hilfe ? tipp(hilfe, knopf, { side: 'bottom', align: 'start', collisionPadding: 12 }) : knopf
+  // Zweite Aktion neben der Zeile, nicht darin (kein Knopf im Knopf).
+  return aktion ? h('div', { className: 'kios-p-zeile-mit' }, zeile, aktion) : zeile
+}
+
+// Backlog #4 (16.12.): eigenen Skill ins Firmenwissen heben. Neuer Chat mit dem Agenten, dem der Skill gehört;
+// der Auftrag steht im Feld, abschicken bleibt beim Nutzer. Der Agent nutzt skill_promote und fragt nach dem Ziel.
+function skillHeben(x) {
+  const text = `Heb meinen Skill „${x.name}“ ins Firmenwissen (Werkzeug skill_promote). Frag mich vorher, ob er in einen geteilten Arbeitsplatz oder in eine Firmen-Kategorie soll, und zeig mir, was du dabei änderst.`
+  return entwurfImNeuenChat(text, 'Skill teilen', agentFuer(x))
+}
+function HebenKnopf({ x }) {
+  const empfohlen = !!x.teilen_empfohlen
+  return tipp(empfohlen ? `Oft genutzt: Teil diesen Skill mit deinem Team. Dein Agent fragt, ob für einen Arbeitsplatz oder die ganze Firma.`
+    : 'Ins Firmenwissen heben: Dein Agent fragt, ob für einen Arbeitsplatz oder die ganze Firma, und legt den Skill dort ab.',
+    h('button', { type: 'button', className: `kios-p-heben${empfohlen ? ' empfohlen' : ''}`, 'aria-label': `${lesbar(x.name)} teilen`, onClick: () => skillHeben(x) },
+      h(Codicon, { name: 'cloud-upload' }), empfohlen ? 'Teilen' : null), { side: 'bottom', align: 'end' })
 }
 
 function Uebersicht({ st, zu }) {
@@ -479,10 +558,11 @@ function Uebersicht({ st, zu }) {
     fehl > 0 && h('button', { type: 'button', className: 'kios-p-warn', onClick: () => zu('routinen') },
       h(Codicon, { name: 'warning' }), `${fehl} Automatisierung${fehl > 1 ? 'en sind' : ' ist'} fehlgeschlagen`,
       h('span', { style: { marginLeft: 'auto', fontWeight: 600 } }, 'Ansehen')),
-    h('section', { className: 'kios-p-teil' },
-      h('h2', { className: 'kios-p-h2' }, 'Deine Arbeitsplätze'),
-      aps.length === 0 && h('div', { className: 'kios-p-leer' }, 'Du bist noch in keinem Arbeitsplatz.'),
-      aps.map(a => h('div', { key: a.slug || a.name, className: 'kios-p-ap' },
+    // Backlog #5 (16.12.): getrennt nach Rolle. VM ohne Rollen-Daten (Server-Plugin älter) → eine Liste wie bisher.
+    ...apGruppen(aps).map(([titel, liste, leer]) => h('section', { key: titel, className: 'kios-p-teil' },
+      h('h2', { className: 'kios-p-h2' }, titel),
+      liste.length === 0 && h('div', { className: 'kios-p-leer' }, leer),
+      liste.map(a => h('div', { key: a.slug || a.name, className: 'kios-p-ap' },
         h('div', { className: 'kios-p-kopf' },
           h('span', { className: 'kios-p-marke', 'aria-hidden': true }, kuerzel(a.name)),
           h('div', { className: 'kios-p-text' },
@@ -493,7 +573,7 @@ function Uebersicht({ st, zu }) {
             { side: 'bottom', align: 'end' })),
         (a.zuletzt || []).length > 0 && h('div', { className: 'kios-p-liste' }, a.zuletzt.slice(0, 3).map(pr =>
           h(PZeile, { key: pr.name, titel: projektTitel(pr), neben: `zuletzt ${seit(pr.geaendert)}`,
-            hilfe: 'Neuer Chat, der den Stand dieses Projekts aufgreift.', onClick: () => weitermachen({ ...pr, ap: a }) })))))),
+            hilfe: 'Neuer Chat, der den Stand dieses Projekts aufgreift.', onClick: () => weitermachen({ ...pr, ap: a }) }))))))),
     h('div', { className: 'kios-p-fuss' }, `Stand ${seit(d.stand)} · `,
       h('button', { type: 'button', onClick: () => laden(true) }, st.laedt ? 'lädt …' : 'aktualisieren'))
   )
@@ -533,8 +613,9 @@ function Skills({ st }) {
         rechts: (x.gelernt || x.sessions_30t) ? h('span', { style: { display: 'inline-flex', gap: 8, alignItems: 'center' } },
           x.gelernt && h(GelerntMarke, {}), x.sessions_30t ? h('span', { className: 'kios-p-zahl' }, `${x.sessions_30t}× genutzt`) : null) : null,
         symbol: 'edit',
-        hilfe: 'Setzt den Skill ins Eingabefeld, du ergänzt nur noch dein Anliegen.',
-        onClick: () => skillNutzen(x.name)
+        hilfe: `Neuer Chat mit ${agentName(agentFuer(x))}, der Skill steht schon im Eingabefeld. Du ergänzt nur noch dein Anliegen.`,
+        onClick: () => skillNutzen(x),
+        aktion: x.ebene === 'lokal' ? h(HebenKnopf, { x }) : null
       })))
   )
 }
@@ -785,7 +866,7 @@ function Leiste() {
       h('h3', { className: 'kios-l-titel' }, 'Skills'),
       h('div', { className: 'kios-l-chips' }, skills.map(x =>
         tipp((x.gelernt ? 'Von Hermes im Hintergrund gelernt, ohne dass jemand gefragt hat. ' : '') + (x.beschreibung ? x.beschreibung.replace(/^\(Dummy\)\s*/, '') : 'Fertiger Ablauf deines Agenten.'),
-          h('button', { type: 'button', className: x.gelernt ? 'kios-l-chip kios-l-chip-gelernt' : 'kios-l-chip', onClick: () => skillNutzen(x.name) },
+          h('button', { type: 'button', className: x.gelernt ? 'kios-l-chip kios-l-chip-gelernt' : 'kios-l-chip', onClick: () => skillNutzen(x) },
             x.gelernt && h(GelerntMarke, { klein: true }), lesbar(x.name)),
           { key: x.name, side: 'bottom', align: 'start', collisionPadding: 12 }))))),
     h('div', { className: 'kios-l-fussleiste' },
@@ -821,73 +902,63 @@ const ABSCHLUSS_AB = 70 // Prozent Kontext
 const abgeschlossen = new Set()
 const ABSCHLUSS_HILFE = 'Dein Agent geht den Chat durch und legt Entscheidungen, Fakten, Zusagen und offene Punkte an der richtigen Stelle im KI-OS ab — in Akten, im Arbeitsplatz-Wissen oder in deinen Notizen. Danach kann der Chat gekürzt oder gelöscht werden, ohne dass etwas verloren geht.'
 
-function SessionAbschluss() {
+// Seit Hermes 1.0.6 schaltet jeder Plugin-Knopf in der Eingabeleiste (composer.actions/leading) die Eingabe fest
+// auf zwei Zeilen (HADESK-626, use-portal-composer-grown.ts). Darum (17.12., Variante a) keine Knöpfe mehr
+// in der Leiste: „Session abschließen“ und „Feedback zur Session“ stehen im „+“-Menü (composer.attachments), und
+// ab 70 % Kontext erinnert ein schmaler Hinweis über dem Eingabefeld (composer.top, ändert die Zeilenzahl nicht).
+function sessionAbschliessen() {
+  const stored = host.state.focusedStoredSessionId.get()
+  if (!stored) return host.notify({ kind: 'info', title: 'Session abschließen', message: 'Öffne zuerst den Chat, den du abschließen willst.' })
+  const befehl = abschlussBefehl()
+  if (!host.composer.submit(null, befehl)) return entwurfImNeuenChat(befehl, 'Session abschließen')
+  abgeschlossen.add(stored)
+  abschlussSubs.forEach(f => f())
+}
+const abschlussSubs = new Set()
+
+function sessionFeedback() {
+  if (!host.state.focusedStoredSessionId.get()) {
+    return host.notify({ kind: 'info', title: 'Feedback zur Session', message: 'Öffne zuerst den Chat, zu dem du Feedback geben willst.' })
+  }
+  return host.composer.insertText(null, FEEDBACK_EINSTIEG, { mode: 'prefix' }).then(ok => {
+    if (!ok) host.notify({ kind: 'info', title: 'Feedback zur Session', message: 'Klick ins Eingabefeld und versuch es nochmal.' })
+  })
+}
+
+// Feedback zur Session (Backlog #8, 16.12.): setzt einen Einstieg vorn ins Eingabefeld, der Nutzer schreibt
+// sein Feedback dahinter und schickt selbst ab. „lern daraus“ reicht: Hermes verbessert dann selbst einen Skill
+// (skill_manage) oder merkt sich die Vorliebe (memory). Kurz, die lange Fassung belegte vier Zeilen im Feld.
+const FEEDBACK_EINSTIEG = 'Feedback zu dieser Session, bitte lern daraus: '
+
+// Hinweis über dem Eingabefeld, nur ab 70 % Kontext und nur bis zum Abschließen oder Wegklicken (je Chat).
+const weggeklickt = new Set()
+function AbschlussHinweis() {
   const stored = useValue(host.state.focusedStoredSessionId)
   const usage = useValue(host.state.focusedUsage)
-  const [frage, setFrage] = useState(false) // zweiter Schritt: aus Versehen geklickt? (12.12.)
   const [, neu] = useState(0)
-  useEffect(() => { setFrage(false) }, [stored])
-  useEffect(() => {
-    if (!frage) return
-    const t = setTimeout(() => setFrage(false), 6000) // nicht bestätigt → still zurück
-    return () => clearTimeout(t)
-  }, [frage])
-  // Ein frisch geöffneter Chat (Füllstand bekannt und 0) hat nichts abzuschließen. Nach dem Neuladen meldet
-  // Hermes den Füllstand erst mit der nächsten Antwort (usage = null) — dann trotzdem zeigen (1.0.2 geprüft).
-  // Ein wieder geöffneter Chat meldet keinen Füllstand (usage ohne context_*), erst die nächste Antwort bringt ihn
-  // mit — die Erinnerung ab 70 % greift also mit der nächsten Antwort, und genau dann wird ein Chat ja länger.
-  if (!stored || abgeschlossen.has(stored) || (usage && usage.context_used === 0)) return null
+  useEffect(() => { const f = () => neu(x => x + 1); abschlussSubs.add(f); return () => abschlussSubs.delete(f) }, [])
   const prozent = usage && typeof usage.context_percent === 'number' ? Math.round(usage.context_percent) : 0
-  const voll = prozent >= ABSCHLUSS_AB
-  const los = () => {
-    setFrage(false)
-    const befehl = abschlussBefehl()
-    const ok = host.composer.submit(null, befehl)
-    if (!ok) return entwurfImNeuenChat(befehl, 'Session abschließen')
-    abgeschlossen.add(stored)
-    neu(x => x + 1)
-  }
-  // Rückfrage ohne Breitenänderung (sonst bricht die Aktionsleiste um und das Feld wird doch höher): derselbe
-  // 28-px-Knopf wird zum Häkchen in Markenfarbe, ein zweiter Klick bestätigt.
-  if (frage) {
-    return h('span', { className: 'kios-abschluss-zeile' },
-      h('style', {}, ABSCHLUSS_CSS),
-      tipp('Nochmal klicken: Wichtiges jetzt im KI-OS ablegen. Sonst passiert nichts.',
-        h('button', { type: 'button', className: 'kios-abschluss voll', 'aria-label': 'Nochmal klicken zum Abschließen', onClick: los },
-          h(Codicon, { name: 'check' })), { side: 'top', align: 'end' }))
-  }
-  // Nur Icon, immer 28 px (breiter bricht die Aktionsleiste um); ab 70 % Kontext in Markenfarbe, Füllstand im Tooltip.
-  const titel = voll ? `Der Chat ist zu ${prozent} % voll – Session abschließen` : 'Session abschließen'
-  const knopf = h('button', { type: 'button', className: `kios-abschluss${voll ? ' voll' : ''}`, 'aria-label': titel,
-    onClick: () => { setFrage(true); host.notify({ kind: 'info', title: 'Session abschließen', message: 'Zum Bestätigen nochmal auf ✓ klicken.' }) } },
-    h(Codicon, { name: voll ? 'archive' : 'check-all' }))
-  return h('span', { className: 'kios-abschluss-zeile' },
+  if (!stored || prozent < ABSCHLUSS_AB || abgeschlossen.has(stored) || weggeklickt.has(stored)) return null
+  return h('div', { className: 'kios-hinweis', role: 'status' },
     h('style', {}, ABSCHLUSS_CSS),
-    tipp(h('div', {}, h('div', { style: { fontWeight: 600, marginBottom: 4 } }, titel), ABSCHLUSS_HILFE), knopf, { side: 'top', align: 'end' }))
+    h(Codicon, { name: 'archive' }),
+    h('span', { className: 'kios-hinweis-text' }, `Der Chat ist zu ${prozent} % voll.`),
+    tipp(ABSCHLUSS_HILFE, h('button', { type: 'button', className: 'kios-hinweis-los', onClick: sessionAbschliessen }, 'Session abschließen'), { side: 'top', align: 'start' }),
+    h('button', { type: 'button', className: 'kios-hinweis-weg', 'aria-label': 'Hinweis ausblenden', onClick: () => { weggeklickt.add(stored); neu(x => x + 1) } },
+      h(Codicon, { name: 'close' })))
 }
 
 const ABSCHLUSS_CSS = `
-.kios-abschluss-zeile { display: inline-flex; align-items: center; gap: 2px; margin-right: 2px; }
-/* Links neben Diktieren statt neben Senden (15.12.: Diktieren und Sprechen bleiben ein Paar). Hermes hat
-   vor dem Mikro keinen Slot; composer.actions liegt in .portal-composer-trail. Die Leiste wird nur umsortiert:
-   trail löst sich in die Aktionsreihe auf (display: contents), unser Slot bekommt order 1. Nur wenn der Knopf da
-   ist (:has), sonst bleibt alles wie in Hermes. */
-[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-voice { order: 2; }
-[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-more-slot { order: 3; }
-[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-trail { display: contents; }
-[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-trail > * { order: 4; }
-[data-portal-composer] .portal-composer-actions:has(.kios-abschluss-zeile) > .portal-composer-trail > :has(.kios-abschluss-zeile),
-[data-portal-composer] .portal-composer-actions > .portal-composer-trail > .kios-abschluss-zeile { order: 1; }
-.kios-abschluss-frage { font-size: 12px; margin: 0 2px; white-space: nowrap; color: var(--portal-text-secondary, var(--ui-text-secondary)); }
-.kios-abschluss { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; font-size: 12px; white-space: nowrap;
-  color: var(--portal-text-tertiary, var(--ui-text-tertiary));
-  transition: background-color 120ms ease-out, color 120ms ease-out; }
-.kios-abschluss:hover { background: var(--portal-surface-row-hover, rgba(127,127,127,.1)); color: var(--portal-text-primary, var(--ui-text-primary)); }
-.kios-abschluss:focus-visible { outline: 2px solid var(--portal-focus-ring-color, var(--ui-accent)); outline-offset: 1px; }
-.kios-abschluss.voll { font-weight: 600; color: var(--portal-text-brand, var(--ui-accent));
-  background: var(--portal-surface-brand-card, color-mix(in srgb, var(--ui-accent) 14%, transparent)); }
-.kios-abschluss.voll:hover { background: color-mix(in srgb, var(--ui-accent) 22%, transparent); }
+.kios-hinweis { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; margin: 0 0 2px; font-size: 12px;
+  border-radius: 10px; color: var(--portal-text-secondary, var(--ui-text-secondary));
+  background: var(--portal-surface-brand-card, color-mix(in srgb, var(--ui-accent) 10%, transparent)); }
+.kios-hinweis-text { flex: 1; min-width: 0; }
+.kios-hinweis-los, .kios-hinweis-weg { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center;
+  height: 24px; padding: 0 8px; border-radius: 999px; transition: background-color 120ms ease-out, color 120ms ease-out; }
+.kios-hinweis-los { font-weight: 600; color: var(--portal-text-brand, var(--ui-accent)); }
+.kios-hinweis-weg { padding: 0 4px; color: var(--portal-text-tertiary, var(--ui-text-tertiary)); }
+.kios-hinweis-los:hover, .kios-hinweis-weg:hover { background: var(--portal-surface-row-hover, rgba(127,127,127,.1)); }
+.kios-hinweis-los:focus-visible, .kios-hinweis-weg:focus-visible { outline: 2px solid var(--portal-focus-ring-color, var(--ui-accent)); outline-offset: 1px; }
 `
 
 function NeuerChatEinstieg() {
@@ -923,7 +994,9 @@ export default {
       // hideOnly (wie Sessions/Bots): kein „Close“ am Reiter, nur Aus-/Einblenden im Zonen-Menü und ⌘K.
       // Ohne das schaltete „Close“ das ganze Plugin ab (Hermes: einziger Pane eines Plugins → Plugin aus).
       { id: 'leiste-tab', area: 'panes', title: 'KI-OS', data: { placement: 'right', dock: { pane: 'files', pos: 'center' }, width: '300px', collapsible: true, hideOnly: true }, render: () => h(Leiste, {}) },
-      { id: 'abschluss', area: COMPOSER_AREAS.actions, render: () => h(SessionAbschluss, {}) },
+      { id: 'abschluss-hinweis', area: COMPOSER_AREAS.top, render: () => h(AbschlussHinweis, {}) },
+      { id: 'abschluss', area: COMPOSER_AREAS.attachments, data: { label: 'Session abschließen', icon: 'check-all', run: () => sessionAbschliessen() } },
+      { id: 'feedback', area: COMPOSER_AREAS.attachments, data: { label: 'Feedback zur Session', icon: 'feedback', run: () => sessionFeedback() } },
       // Kein eigener Leerzustand mehr (bis 15.12. „KI-OS · Womit fangen wir an?“): Platz für Agenten-
       // Startscreen und das Wasserzeichen der Marke (render-oberflaeche.py, Feld wasserzeichen).
       { id: 'starter', area: COMPOSER_AREAS.underside, render: () => h(NeuerChatEinstieg, {}) },
@@ -931,7 +1004,7 @@ export default {
       { id: 'palette-problem', area: PALETTE_AREA, data: { id: 'kios-problem', label: 'Problem melden (mitarbyte-Support)', keywords: ['problem', 'fehler', 'bug', 'support', 'hilfe', 'geht nicht', 'kaputt'], run: () => hilfeStarten('problem') } },
       { id: 'palette-feedback', area: PALETTE_AREA, data: { id: 'kios-feedback', label: 'Feedback zum Coaching-Programm (mitarbyte)', keywords: ['feedback', 'bewertung', 'rückmeldung', 'mitarbyte', 'coaching', 'programm'], run: () => hilfeStarten('feedback') } },
       { id: 'palette-handy', area: PALETTE_AREA, data: { id: 'kios-handy', label: 'KI-OS auf dem Handy öffnen (QR-Code)', keywords: ['handy', 'smartphone', 'mobil', 'qr', 'iphone', 'android'], run: () => { host.navigate(ROUTE); setTimeout(() => handyOeffnen(true), 300) } } },
-      { id: 'palette-abschluss', area: PALETTE_AREA, data: { id: 'kios-abschluss', label: 'Session abschließen (Wichtiges im KI-OS ablegen)', keywords: ['session', 'abschließen', 'sichern', 'ablegen', 'chat', 'ki-os'], run: () => { if (!host.composer.submit(null, abschlussBefehl())) host.notify({ kind: 'info', title: 'Session abschließen', message: 'Öffne zuerst den Chat, den du abschließen willst.' }) } } },
+      { id: 'palette-abschluss', area: PALETTE_AREA, data: { id: 'kios-abschluss', label: 'Session abschließen (Wichtiges im KI-OS ablegen)', keywords: ['session', 'abschließen', 'sichern', 'ablegen', 'chat', 'ki-os'], run: () => sessionAbschliessen() } },
       { id: 'palette-files', area: PALETTE_AREA, data: { id: 'kios-files', label: 'KI-OS: Dateien zeigen', keywords: ['ki-os', 'dateien', 'files', 'ordner'], run: () => ctx.runAction('view.showFiles') } }
     ])
 
