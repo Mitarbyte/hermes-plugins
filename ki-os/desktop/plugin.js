@@ -439,7 +439,9 @@ function UpdateHinweis({ st }) {
   const neu = st.daten && st.daten.plugin_version
   if (!neu || !versionNeuer(neu, KIOS_VERSION)) return null
   const installieren = typeof window !== 'undefined' && window.hermesDesktop && window.hermesDesktop.installDesktopPlugin
-  if (!installieren && !window.hermesDesktop) return null // Webapp
+  // Webapp: Plugin kommt gerendert mit eingebetteter Marke von der VM und ist immer deren Stand.
+  // (window.hermesDesktop gibt es dort auch, als Browser-Ersatz, aber ohne installDesktopPlugin.)
+  if (MARKE_EINGEBETTET !== null) return null
   const los = async () => {
     setLauf('laeuft')
     try {
