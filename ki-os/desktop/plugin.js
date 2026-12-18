@@ -433,7 +433,9 @@ function Laden({ st }) {
 // Funktion, mit der ihr eigener Install-Dialog installiert (window.hermesDesktop.installDesktopPlugin,
 // electron/fs-ipc.ts `hermes:plugin:installDesktop`). Nicht Teil des Plugin-SDK: fehlt sie, bleibt der Link.
 // In der Webapp gibt es sie nicht, dort kommt das Plugin ohnehin mit dem Update der VM.
-const INSTALL_LINK = `hermes://plugin/install?repo=${KIOS_REPO}&enable=1&force=1`
+// Fallback: Plugins dürfen nur http(s)/mailto öffnen (shared/src/external-url.ts), kein hermes://.
+// Diese statische Seite (hermes-plugins/docs, GitHub Pages) leitet fest auf den Install-Link weiter.
+const INSTALL_SEITE = 'https://mitarbyte.github.io/hermes-plugins/ki-os-installieren.html'
 function UpdateHinweis({ st }) {
   const [lauf, setLauf] = useState(null) // null | 'laeuft' | 'fertig' | Fehlertext
   const neu = st.daten && st.daten.plugin_version
@@ -449,21 +451,25 @@ function UpdateHinweis({ st }) {
       setLauf(r && r.ok ? 'fertig' : (r && r.error) || 'Update fehlgeschlagen')
     } catch (e) { setLauf(String((e && e.message) || e)) }
   }
-  const kopieren = () => navigator.clipboard.writeText(INSTALL_LINK).then(() =>
-    host.notify({ kind: 'info', title: 'Link kopiert', message: 'Windows-Taste + R, einfügen, Enter. Danach die App neu starten.' }))
+  const imBrowser = () => {
+    const d = window.hermesDesktop
+    Promise.resolve(d && d.openExternal ? d.openExternal(INSTALL_SEITE) : false)
+      .then(ok => { if (!ok) window.open(INSTALL_SEITE, '_blank', 'noopener') })
+      .catch(() => window.open(INSTALL_SEITE, '_blank', 'noopener'))
+  }
   const knopf = (text, onClick, symbol) => h('button', { type: 'button', className: 'kios-p-knopf', onClick },
     h(Codicon, { name: symbol }), text)
   let rechts
   if (lauf === 'fertig') rechts = knopf('Jetzt neu laden', () => location.reload(), 'refresh')
   else if (lauf === 'laeuft') rechts = h('span', { style: s.small }, 'Wird aktualisiert …')
   else if (installieren) rechts = knopf('Jetzt aktualisieren', los, 'cloud-download')
-  else rechts = knopf('Link kopieren', kopieren, 'copy')
+  else rechts = knopf('Im Browser installieren', imBrowser, 'link-external')
   const text = lauf === 'fertig' ? 'Die neue Version ist installiert. Lade die App neu, damit sie aktiv wird.'
     : lauf && lauf !== 'laeuft' ? `Das Update hat nicht geklappt: ${lauf}`
     : `Für dein KI-OS gibt es Version ${neu} dieser Oberfläche (installiert: ${KIOS_VERSION}).`
   return h('div', { className: 'kios-p-update', role: 'status' },
     h(Codicon, { name: 'arrow-circle-up' }), h('span', { style: { flex: 1 } }, text), rechts,
-    lauf && lauf !== 'laeuft' && lauf !== 'fertig' && installieren && knopf('Link kopieren', kopieren, 'copy'))
+    lauf && lauf !== 'laeuft' && lauf !== 'fertig' && installieren && knopf('Im Browser installieren', imBrowser, 'link-external'))
 }
 
 // --- Seite „Mein KI-OS“ --------------------------------------------------------------------------
