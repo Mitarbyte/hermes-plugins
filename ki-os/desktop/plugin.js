@@ -458,7 +458,7 @@ function UpdateHinweis({ st }) {
   else if (lauf === 'laeuft') rechts = h('span', { style: s.small }, 'Wird aktualisiert …')
   else if (installieren) rechts = knopf('Jetzt aktualisieren', los, 'cloud-download')
   else rechts = knopf('Link kopieren', kopieren, 'copy')
-  const text = lauf === 'fertig' ? `Version ${neu} ist installiert. Lade die App neu, damit sie aktiv wird.`
+  const text = lauf === 'fertig' ? 'Die neue Version ist installiert. Lade die App neu, damit sie aktiv wird.'
     : lauf && lauf !== 'laeuft' ? `Das Update hat nicht geklappt: ${lauf}`
     : `Für dein KI-OS gibt es Version ${neu} dieser Oberfläche (installiert: ${KIOS_VERSION}).`
   return h('div', { className: 'kios-p-update', role: 'status' },
