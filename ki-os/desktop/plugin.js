@@ -161,6 +161,16 @@ function melden() { const snap = { daten: store.daten, fehler: store.fehler, lae
 // Muss zu API in engines/hermes/plugins/ki-os/kios_oberflaeche.py passen (Test hermes-oberflaeche.py).
 // Die Versionsnummern beider Plugins laufen getrennt; nur hier wird verglichen. VM ohne "api" = 1.
 const KIOS_API = 1
+// Version dieses Plugins. Quelle für die Version in hermes-plugins/ki-os/plugin.yaml (setzt
+// oberflaeche-veroeffentlichen.sh). Die VM meldet die Version ihrer Vorlage als `plugin_version`;
+// ist sie neuer, bietet „Mein KI-OS“ in der Desktop-App das Update per Knopf an.
+const KIOS_VERSION = '1.0.14'
+const KIOS_REPO = 'Mitarbyte/hermes-plugins/ki-os'
+function versionNeuer(a, b) {
+  const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number)
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) }
+  return false
+}
 function apiHinweis(d) {
   const vm = (d && Number.isInteger(d.api)) ? d.api : 1
   if (vm < KIOS_API) return 'Dein KI-OS ist älter als dieses Plugin. Manche Anzeigen fehlen, bis dein KI-OS aktualisiert ist.'
@@ -419,6 +429,41 @@ function Laden({ st }) {
   return null
 }
 
+// Update-Knopf (18.12.): Desktop-Plugins aktualisiert Hermes nicht selbst. Die Desktop-App hat aber die
+// Funktion, mit der ihr eigener Install-Dialog installiert (window.hermesDesktop.installDesktopPlugin,
+// electron/fs-ipc.ts `hermes:plugin:installDesktop`). Nicht Teil des Plugin-SDK: fehlt sie, bleibt der Link.
+// In der Webapp gibt es sie nicht, dort kommt das Plugin ohnehin mit dem Update der VM.
+const INSTALL_LINK = `hermes://plugin/install?repo=${KIOS_REPO}&enable=1&force=1`
+function UpdateHinweis({ st }) {
+  const [lauf, setLauf] = useState(null) // null | 'laeuft' | 'fertig' | Fehlertext
+  const neu = st.daten && st.daten.plugin_version
+  if (!neu || !versionNeuer(neu, KIOS_VERSION)) return null
+  const installieren = typeof window !== 'undefined' && window.hermesDesktop && window.hermesDesktop.installDesktopPlugin
+  if (!installieren && !window.hermesDesktop) return null // Webapp
+  const los = async () => {
+    setLauf('laeuft')
+    try {
+      const r = await installieren({ identifier: KIOS_REPO, force: true })
+      setLauf(r && r.ok ? 'fertig' : (r && r.error) || 'Update fehlgeschlagen')
+    } catch (e) { setLauf(String((e && e.message) || e)) }
+  }
+  const kopieren = () => navigator.clipboard.writeText(INSTALL_LINK).then(() =>
+    host.notify({ kind: 'info', title: 'Link kopiert', message: 'Windows-Taste + R, einfügen, Enter. Danach die App neu starten.' }))
+  const knopf = (text, onClick, symbol) => h('button', { type: 'button', className: 'kios-p-knopf', onClick },
+    h(Codicon, { name: symbol }), text)
+  let rechts
+  if (lauf === 'fertig') rechts = knopf('Jetzt neu laden', () => location.reload(), 'refresh')
+  else if (lauf === 'laeuft') rechts = h('span', { style: s.small }, 'Wird aktualisiert …')
+  else if (installieren) rechts = knopf('Jetzt aktualisieren', los, 'cloud-download')
+  else rechts = knopf('Link kopieren', kopieren, 'copy')
+  const text = lauf === 'fertig' ? `Version ${neu} ist installiert. Lade die App neu, damit sie aktiv wird.`
+    : lauf && lauf !== 'laeuft' ? `Das Update hat nicht geklappt: ${lauf}`
+    : `Für dein KI-OS gibt es Version ${neu} dieser Oberfläche (installiert: ${KIOS_VERSION}).`
+  return h('div', { className: 'kios-p-update', role: 'status' },
+    h(Codicon, { name: 'arrow-circle-up' }), h('span', { style: { flex: 1 } }, text), rechts,
+    lauf && lauf !== 'laeuft' && lauf !== 'fertig' && installieren && knopf('Link kopieren', kopieren, 'copy'))
+}
+
 // --- Seite „Mein KI-OS“ --------------------------------------------------------------------------
 // Dieselbe Formensprache wie die Leiste: Listen statt Kartenraster, ganze Zeile als Schaltfläche,
 // Erklärungen im Tooltip, Tokens der App. Keine Kicker, keine Kennzahl-Kacheln.
@@ -427,6 +472,8 @@ const SEITE_CSS = `
 .kios-p-wrap { max-width: 880px; margin: 0 auto; padding: 40px 32px 64px; display: flex; flex-direction: column; gap: 28px; font-size: 14px; }
 .kios-p-h1 { margin: 0; font-family: var(--portal-font-display, inherit); font-weight: var(--portal-weight-display, 400);
   letter-spacing: var(--portal-tracking-display, -1px); font-size: var(--portal-type-display-xl-size, 2.5rem); line-height: 1.05; }
+.kios-p-update { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; font-size: 13px;
+  background: var(--portal-surface-brand-card, color-mix(in srgb, var(--ui-accent) 10%, transparent)); margin-top: -12px; }
 .kios-p-tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--portal-border-subtle, rgba(127,127,127,.18)); margin-top: -8px; }
 .kios-p-tab { all: unset; cursor: pointer; padding: 10px 0; font-size: 13px; font-weight: 500;
   color: var(--portal-text-tertiary, var(--ui-text-tertiary)); border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color 120ms ease-out; }
@@ -753,6 +800,7 @@ function makePage(ctx) {
             h('button', { type: 'button', className: 'kios-p-knopf kios-p-kopfknopf', 'aria-label': HILFE[art].titel, onClick: () => hilfeStarten(art) },
               h(Codicon, { name: HILFE[art].symbol }), h('span', { className: 'kios-p-kopftext' }, HILFE[art].titel)),
             { key: art, side: 'bottom', align: 'end' }))),
+        h(UpdateHinweis, { st }),
         h('div', { className: 'kios-p-tabs' },
           h('nav', { role: 'tablist', 'aria-label': 'Bereiche', style: { display: 'flex', gap: 22, flexWrap: 'wrap' } }, REITER.map(([k, l]) =>
             h('button', { key: k, type: 'button', role: 'tab', className: 'kios-p-tab', 'aria-selected': reiter === k, onClick: () => zu(k) }, l))),
