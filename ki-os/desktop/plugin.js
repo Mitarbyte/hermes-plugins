@@ -164,7 +164,7 @@ const KIOS_API = 1
 // Version dieses Plugins. Quelle für die Version in hermes-plugins/ki-os/plugin.yaml (setzt
 // oberflaeche-veroeffentlichen.sh). Die VM meldet die Version ihrer Vorlage als `plugin_version`;
 // ist sie neuer, bietet „Mein KI-OS“ in der Desktop-App das Update per Knopf an.
-const KIOS_VERSION = '1.0.14'
+const KIOS_VERSION = '1.0.16'
 const KIOS_REPO = 'Mitarbyte/hermes-plugins/ki-os'
 function versionNeuer(a, b) {
   const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number)
@@ -763,34 +763,144 @@ function Aufbau() {
   )
 }
 
-// --- Auf dem Handy öffnen: QR-Code der eigenen Webapp-Adresse --------------------------------------
+// --- Auf dem Handy: QR-Code → Anleitungsseite für die Hermes-App ------------------------------------
 // Dauerhaft, aber leise: Link rechts in der Reiterzeile von „Mein KI-OS“ und ⌘K. Den Code erzeugt das
-// Backend lokal (python-qrcode), die Adresse ist location.origin — nur in der Webapp (https) sinnvoll.
+// Backend lokal (python-qrcode); die Adresse liefert handyAdresse() (Webapp: eigene, Desktop-App: verbundene VM).
+// Der Code führt auf HANDY_ROUTE (über ?kios=handy, siehe register): Store-Knopf fürs eigene Gerät, Adresse
+// zum Kopieren, Webapp als Ausweg. Die native App zeigt keine Desktop-Plugins (Befund 18.12., Wissen
+// Produktentwicklung hermes-mobile-app.md) — darum Anleitung statt Oberfläche.
+const HANDY_ROUTE = '/ki-os-handy'
+const HANDY_PARAM = 'kios=handy'
+const STORES = {
+  ios: { label: 'Im App Store laden', url: 'https://apps.apple.com/app/id6807440627', min: 'ab iOS 26' },
+  android: { label: 'Bei Google Play laden', url: 'https://play.google.com/store/apps/details?id=ai.nousresearch.hermes.mobile', min: 'ab Android 9' }
+}
 const handy = { offen: false, subs: new Set() }
 function handyOeffnen(an) { handy.offen = an; handy.subs.forEach(fn => fn(an)) }
-const handyMoeglich = () => typeof location !== 'undefined' && location.protocol === 'https:'
+// Adresse der VM, auf die das Handy soll: in der Webapp die eigene (https), in der Desktop-App die der
+// verbundenen VM (host.connections, kind remote). „Dieses Gerät“ hat keine → kein Knopf.
+async function handyAdresse() {
+  if (typeof location !== 'undefined' && location.protocol === 'https:') return location.origin
+  if (typeof host.connections !== 'function') return null
+  try {
+    const aktiv = aktiveQuelle()
+    const r = ((await host.connections()) || []).find(c => c.kind === 'remote' && c.id === aktiv)
+    const u = r && r.url ? new URL(r.url) : null
+    return u && u.protocol === 'https:' ? u.origin : null
+  } catch (e) { return null }
+}
+function useHandyAdresse() {
+  const aktiv = useValue(host.state.connectionId)
+  const [adresse, setAdresse] = useState(null)
+  useEffect(() => { let weg = false; handyAdresse().then(a => { if (!weg) setAdresse(a) }); return () => { weg = true } }, [aktiv])
+  return adresse
+}
+
+function geraet() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || ''
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios'
+  if (/Android/.test(ua)) return 'android'
+  return null
+}
+
+// Bezeichnungen wie in der App (nur englisch, auch auf deutschen Handys — kein deutsches Sprachpaket für die
+// App-Texte; Stand Android 19.12.2026, am Gerät durchgegangen). Deutsch sind nur Systemdialoge (Android „Zulassen“, iOS „Erlauben“ — iOS ungeprüft) und Google.
+const appKnopf = t => h('b', { style: { fontWeight: 600, color: 'var(--portal-text-primary, var(--ui-text-primary))' } }, `„${t}“`)
+
+function HandySeite() {
+  const g = geraet()
+  const stores = g ? [STORES[g]] : [STORES.ios, STORES.android]
+  const adresse = location.origin
+  const [push, setPush] = useState(false)
+  useEffect(() => {
+    if (!REST) return
+    REST(`/handy-qr?url=${encodeURIComponent(adresse)}`).then(d => setPush(!!(d && d.push))).catch(() => {})
+  }, [])
+  const text = (...teile) => h('div', { className: 'kios-p-fuss', style: { fontSize: 13, lineHeight: 1.55 } }, ...teile)
+  const schritt = (n, titel, ...inhalt) => h('div', { style: { display: 'flex', gap: 14 } },
+    h('div', { className: 'kios-p-marke', style: { width: 32, height: 32, borderRadius: 999, fontSize: 13 } }, String(n)),
+    h('div', { className: 'kios-p-text', style: { gap: 8, paddingTop: 5 } }, h('div', { className: 'kios-p-name' }, titel), ...inhalt))
+  return h('div', { className: 'kios-p' },
+    h('style', {}, SEITE_CSS),
+    h('div', { className: 'kios-p-wrap', style: { maxWidth: 560 } },
+      h('div', {},
+        h('h1', { className: 'kios-p-h1' }, 'KI-OS auf dem Handy'),
+        h('p', { className: 'kios-p-fuss', style: { fontSize: 14, marginTop: 10, lineHeight: 1.55 } },
+          'Mit der App „Hermes Agent“ chattest du unterwegs mit deinen Agenten und bekommst Rückfragen und Ergebnisse als Mitteilung. Die App gibt es nur auf Englisch, die Knöpfe stehen hier so, wie du sie dort siehst.')),
+      schritt(1, 'App installieren',
+        h('div', { className: 'kios-p-filter' }, stores.map(s =>
+          h('a', { key: s.url, className: 'kios-p-knopf', href: s.url, target: '_blank', rel: 'noopener noreferrer' },
+            h(Codicon, { name: 'cloud-download' }), s.label))),
+        h('div', { className: 'kios-p-fuss' }, stores.map(s => s.min).join(' · '))),
+      schritt(2, 'Server verbinden',
+        text('App öffnen, ', appKnopf('Connect to a Self-Hosted Server'), ' antippen. Bei ', appKnopf('Address'), ' diese Adresse einfügen:'),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 8, background: 'var(--portal-surface-control, rgba(127,127,127,.08))' } },
+          h('span', { style: { flex: 1, minWidth: 0, overflowWrap: 'anywhere', userSelect: 'all', fontWeight: 600 } }, adresse),
+          h(CopyButton, { text: adresse, label: 'Adresse kopieren' })),
+        text('Ohne Port, auch wenn die App „:9120“ vorschlägt. Bei ', appKnopf('Name'), ' kannst du „KI-OS“ eintragen. ', appKnopf('Method'), ' stellt sich von selbst auf ', appKnopf('Browser'), '. Dann ', appKnopf('Connect'), '.')),
+      schritt(3, 'Anmelden',
+        text('Es öffnet sich ein Fenster mit der Anmeldung deiner Firma. Melde dich dort an, auch wenn du im Handy-Browser schon angemeldet bist: E-Mail, Passwort und gegebenenfalls die Bestätigung. Ein Konto bei Nous Research brauchst du nicht.')),
+      schritt(4, 'In die App wechseln',
+        text('Danach zeigt dasselbe Fenster kurz KI-OS, wie du es aus dem Browser kennst. Dort nichts tun, sondern unten ', appKnopf('Continue'), ' antippen.'),
+        text('Bei ', appKnopf('Choose Agents'), ' alle eingeschaltet lassen und ', appKnopf('Continue'), '. Jetzt siehst du deine Agenten mit ihren Chats, einen neuen Chat startest du mit dem Stift unten rechts.')),
+      push && schritt(5, 'Mitteilungen einschalten',
+        text('Zahnrad oben links → ', appKnopf('Notifications'), ' → ', appKnopf('Allow notifications'), g === 'ios' ? '. Die Frage des iPhones mit ' : '. Die Frage von Android mit ', appKnopf(g === 'ios' ? 'Erlauben' : 'Zulassen'), ' bestätigen.'),
+        text('Weiter unten bei ', appKnopf('Instances'), ' deinen Server antippen → ', appKnopf('Set up notifications'), ' → ', appKnopf('Set up'), '. Mit ', appKnopf('Send Test'), ' prüfst du, ob es ankommt.')),
+      h('div', { className: 'kios-p-fuss', style: { borderTop: '1px solid var(--portal-border-subtle, rgba(127,127,127,.18))', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10, lineHeight: 1.55 } },
+        h('div', {}, 'In der App siehst du deine Chats, Agenten und Automatisierungen. „Mein KI-OS“ gibt es nur hier im Browser und in der Desktop-App.'),
+        h('div', {}, 'App lässt sich nicht installieren? Dann arbeite hier im Browser weiter und lege die Seite über das Browsermenü auf den Startbildschirm.')),
+      h('div', {}, h('button', { type: 'button', className: 'kios-p-knopf', onClick: () => host.navigate(ROUTE) },
+        h(Codicon, { name: 'globe' }), 'Im Browser weiter'))))
+}
 
 function HandyDialog() {
   const [offen, setOffen] = useState(handy.offen)
   const [qr, setQr] = useState(null)
+  const adresse = useHandyAdresse()
   useEffect(() => { handy.subs.add(setOffen); return () => handy.subs.delete(setOffen) }, [])
+  useEffect(() => { setQr(null) }, [adresse])
   useEffect(() => {
-    if (!offen || qr || !REST) return
-    REST(`/handy-qr?url=${encodeURIComponent(location.origin)}`).then(setQr).catch(e => setQr({ fehler: String((e && e.message) || e) }))
-  }, [offen])
+    if (!offen || qr || !REST || !adresse) return
+    // VM vor 1.0.15 (Desktop-App aus hermes-plugins ist neuer als die VM): kennt ?kios=handy nicht und lehnt ab →
+    // Code auf die Webapp wie bisher, die Anleitungsseite gibt es dort noch nicht.
+    const holen = url => REST(`/handy-qr?url=${encodeURIComponent(url)}`)
+    holen(`${adresse}/?${HANDY_PARAM}`)
+      .then(d => (d && d.fehler) ? holen(adresse).then(alt => ({ ...alt, ohneAnleitung: true })) : d)
+      .then(setQr).catch(e => setQr({ fehler: String((e && e.message) || e) }))
+  }, [offen, qr, adresse])
+  const schritte = [
+    ['App „Hermes Agent“ laden', 'App Store ab iOS 26, Google Play ab Android 9'],
+    ['Server verbinden', '„Connect to a Self-Hosted Server“, Adresse einfügen, „Connect“'],
+    ['Anmelden', 'mit deinem Firmenkonto, danach unten „Continue“'],
+    ...(qr && qr.push ? [['Mitteilungen einschalten', 'Zahnrad → „Notifications“, auf der Seite Schritt für Schritt']] : [])
+  ]
   return h(Dialog, { open: offen, onOpenChange: handyOeffnen },
-    h(DialogContent, { style: { maxWidth: 380 } },
+    h(DialogContent, { style: { maxWidth: 560 } },
       h(DialogHeader, {},
-        h(DialogTitle, {}, 'Auf dem Handy öffnen'),
-        h(DialogDescription, {}, 'Mit der Handykamera scannen und anmelden. Danach im Browsermenü „Zum Startbildschirm hinzufügen“ – dann liegt KI-OS wie eine App auf dem Handy.')),
-      h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: '8px 0 4px' } },
-        !qr && h('div', { style: { width: 220, height: 220, display: 'grid', placeItems: 'center', fontSize: 12, opacity: 0.6 } }, 'Code wird erstellt …'),
-        qr && qr.svg && h('img', { alt: `QR-Code für ${qr.url}`, width: 220, height: 220, style: { background: '#fff', borderRadius: 12, padding: 8 },
-          src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr.svg)}` }),
-        qr && qr.fehler && h('div', { style: { fontSize: 13 } }, `QR-Code nicht verfügbar: ${qr.fehler}`),
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, opacity: 0.75 } },
-          h('span', { style: { userSelect: 'all' } }, location.host),
-          h(CopyButton, { text: `${location.origin}/`, label: 'Adresse kopieren' })))))
+        h(DialogTitle, {}, 'Auf dem Handy'),
+        h(DialogDescription, {}, qr && qr.ohneAnleitung
+          ? 'Code mit der Handykamera scannen und anmelden. Dieses KI-OS zeigt die Anleitung erst nach dem nächsten Update, die Schritte stehen hier.'
+          : 'Code mit der Handykamera scannen. Die Seite führt dich durch die Einrichtung.')),
+      h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 24, padding: '8px 0 4px' } },
+        h('div', { style: { flexShrink: 0, margin: '0 auto' } },
+          !qr && h('div', { style: { width: 200, height: 200, display: 'grid', placeItems: 'center', textAlign: 'center', fontSize: 12, opacity: 0.6 } },
+            adresse ? 'Code wird erstellt …' : 'Nur mit einer verbundenen KI-OS-VM möglich.'),
+          qr && qr.svg && h('img', { alt: `QR-Code für ${qr.url}`, width: 200, height: 200, style: { display: 'block', background: '#fff', borderRadius: 12, padding: 8 },
+            src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr.svg)}` }),
+          qr && qr.fehler && h('div', { style: { width: 200, fontSize: 13 } }, `QR-Code nicht verfügbar: ${qr.fehler}`)),
+        h('ol', { style: { flex: '1 1 220px', minWidth: 0, margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 14 } },
+          schritte.map(([titel, text], i) => h('li', { key: titel, style: { display: 'flex', gap: 10 } },
+            h('span', { style: { flexShrink: 0, width: 22, height: 22, borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 600,
+              background: 'var(--portal-surface-brand-card, color-mix(in srgb, var(--ui-accent) 14%, transparent))', color: 'var(--portal-text-brand, var(--ui-accent))' } }, String(i + 1)),
+            h('span', { style: { display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13 } },
+              h('span', { style: { fontWeight: 600 } }, titel),
+              h('span', { style: { opacity: 0.7 } }, text)))))),
+      h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12, opacity: 0.75,
+        borderTop: '1px solid var(--portal-border-subtle, rgba(127,127,127,.18))', paddingTop: 12 } },
+        h('span', {}, 'In der App gibt es kein „Mein KI-OS“, Chats und Agenten sind dieselben.'),
+        adresse && h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+          h('span', { style: { userSelect: 'all' } }, adresse.replace(/^https:\/\//, '')),
+          h(CopyButton, { text: adresse, label: 'Adresse kopieren' })))))
 }
 
 const REITER = [
@@ -800,6 +910,7 @@ const REITER = [
 function makePage(ctx) {
   return function KiOsPage() {
     const st = useDaten()
+    const handyAdr = useHandyAdresse()
     const [reiter, setReiter] = useState(() => ctx.storage.get('reiter', 'start'))
     const zu = r => { setReiter(r); ctx.storage.set('reiter', r) }
     let inhalt
@@ -822,7 +933,7 @@ function makePage(ctx) {
         h('div', { className: 'kios-p-tabs' },
           h('nav', { role: 'tablist', 'aria-label': 'Bereiche', style: { display: 'flex', gap: 22, flexWrap: 'wrap' } }, REITER.map(([k, l]) =>
             h('button', { key: k, type: 'button', role: 'tab', className: 'kios-p-tab', 'aria-selected': reiter === k, onClick: () => zu(k) }, l))),
-          handyMoeglich() && h('button', { type: 'button', className: 'kios-p-tab kios-p-handy', style: { marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }, onClick: () => handyOeffnen(true) },
+          handyAdr && h('button', { type: 'button', className: 'kios-p-tab kios-p-handy', style: { marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }, onClick: () => handyOeffnen(true) },
             h(Codicon, { name: 'device-mobile' }), 'Auf dem Handy')),
         inhalt,
         h(VersionZeile, { st }),
@@ -1054,6 +1165,7 @@ export default {
     ctx.registerMany([
       ...(MARKE_EINGEBETTET ? [{ id: 'theme', area: THEMES_AREA, data: THEME }] : []),
       { id: 'page', area: ROUTES_AREA, data: { path: ROUTE }, render: () => h(KiOsPage, {}) },
+      { id: 'handy-seite', area: ROUTES_AREA, data: { path: HANDY_ROUTE }, render: () => h(HandySeite, {}) },
       { id: 'nav', area: SIDEBAR_NAV_AREA, data: { path: ROUTE, label: 'Mein KI-OS', codicon: 'book' } },
       { id: 'nav-prefs', area: SIDEBAR_NAV_PREFS_AREA, data: { order: ['ki-os:nav'], hide: ['artifacts'] } }, // „Bibliothek“ aus: Artefakte zeigt „Mein KI-OS“
       // Als Reiter neben „Files“ (dock center), statt als eigene Spalte — spart auf schmalen Bildschirmen Platz.
@@ -1080,10 +1192,17 @@ export default {
     // „Unbenannter Chat“ mit Spinner hängen. Darum: Stand der Pfad beim Start auf unserer Route, einmal über
     // den neuen Chat zurück auf die Seite — dann greift die jetzt registrierte Route (11.12.).
     const startPfad = () => (location.hash ? location.hash.slice(1) : location.pathname).split('?')[0].replace(/\/$/, '')
-    if (startPfad() === ROUTE) {
+    // QR-Code vom Rechner (HandyDialog): https://<vm>/?kios=handy — die Query überlebt Login-Weiterleitungen
+    // und Hermes' Hash-Router. Einmal lesen, aus der Adresse nehmen, dann wie unten auf die Seite.
+    let ziel = [ROUTE, HANDY_ROUTE].includes(startPfad()) ? startPfad() : null
+    if (location.search.slice(1).split('&').includes(HANDY_PARAM)) {
+      ziel = HANDY_ROUTE
+      try { history.replaceState(history.state, '', location.pathname + location.hash) } catch (e) { /* bleibt stehen */ }
+    }
+    if (ziel) {
       ctx.setTimeout(() => {
         host.navigate('/new')
-        ctx.setTimeout(() => host.navigate(ROUTE), 60)
+        ctx.setTimeout(() => host.navigate(ziel), 60)
       }, 0)
     }
 
